@@ -248,7 +248,7 @@ function AccountSection({ profile, onUpdate }: { profile: UserProfile; onUpdate:
     }
     const allowed = passwordSchema.safeParse(newPassword);
     if (!allowed.success) {
-      setPwMsg({ type: 'error', text: `New password: ${allowed.error.errors[0].message}` });
+      setPwMsg({ type: 'error', text: `New password: ${allowed.error.issues[0].message}` });
       return;
     }
 

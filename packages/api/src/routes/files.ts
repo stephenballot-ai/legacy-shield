@@ -36,7 +36,7 @@ router.get('/', async (req: Request, res: Response) => {
       res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR',
-          message: queryResult.error.errors[0].message,
+          message: queryResult.error.issues[0].message,
         },
       });
       return;

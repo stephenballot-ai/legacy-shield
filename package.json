@@ -46,5 +46,11 @@
     "european-hosting"
   ],
   "author": "Legacy Shield Team",
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    },
+    "gaxios": "^7.3.0"
+  }
 }

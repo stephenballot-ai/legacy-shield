@@ -25,7 +25,7 @@ async function fetchGscData(): Promise<Record<string, unknown>> {
   const siteUrl = process.env.GSC_SITE_URL || 'https://legacyshield.eu';
   if (!raw) return { error: 'GSC_SERVICE_ACCOUNT_JSON not set' };
   try {
-    const { google } = await import('googleapis');
+    const google = await import('@googleapis/searchconsole');
     const credentials = JSON.parse(raw);
     const auth = new google.auth.JWT({
       email: credentials.client_email,
