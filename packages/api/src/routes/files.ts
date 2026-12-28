@@ -261,7 +261,6 @@ router.patch('/:id', requireOwner, validate(updateFileSchema), async (req: Reque
     const result = await updateFile(req.params.id, req.user!.userId, data, {
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
-      sessionType: req.user!.sessionType,
     });
 
     if (!result) {
@@ -332,7 +331,6 @@ router.delete('/:id', requireOwner, async (req: Request, res: Response) => {
     const result = await deleteFile(req.params.id, req.user!.userId, {
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
-      sessionType: req.user!.sessionType,
       hard,
     });
 

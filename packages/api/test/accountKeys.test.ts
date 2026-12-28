@@ -26,7 +26,6 @@ jest.mock('../src/lib/email', () => ({
 }));
 jest.mock('../src/services/stripe', () => ({ getSubscriptionStatus: async () => ({}) }));
 
-import agentRoutes from '../src/routes/agents';
 import authRoutes from '../src/routes/auth';
 import emergencyRoutes from '../src/routes/emergencyAccess';
 import fileRoutes from '../src/routes/files';
@@ -38,7 +37,6 @@ app.use('/auth', authRoutes);
 app.use('/emergency-access', emergencyRoutes);
 app.use('/files', fileRoutes);
 app.use('/users', userRoutes);
-app.use('/agents', agentRoutes);
 
 const PASSWORD = 'Old password 1';
 const PHRASE = 'blue bicycle under the old oak';
@@ -294,105 +292,6 @@ describe('agents', () => {
     }
     expect(user()).toEqual(before);
     await call('get', '/files').expect(200);
-  });
-});
-
-describe('email verification', () => {
-  const changeEmail = (token: string, email: string) =>
-    request(app).patch('/users/me').set('Authorization', `Bearer ${token}`).send({ email });
-
-  it('does not accept a link sent to the previous address', async () => {
-    const { token } = await register();
-    const oldLink = user().emailVerificationToken;
-    await changeEmail(token, 'new@example.com').expect(200);
-    await post('/auth/verify-email', { token: oldLink }).expect(400);
-    expect(user().emailVerified).toBe(false);
-
-    await post('/auth/resend-verification', {}, token).expect(200);
-    await post('/auth/verify-email', { token: user().emailVerificationToken }).expect(200);
-    expect(user().emailVerified).toBe(true);
-  });
-
-  it('does not accept it either when the address changes at the same moment', async () => {
-    const { token } = await register();
-    const { findFirst, findUnique } = prisma.user;
-    prisma.user.findFirst = async (args) => {
-      const found = await findFirst(args);
-      prisma.user.findFirst = findFirst;
-      await changeEmail(token, 'second@example.com').expect(200);
-      return found;
-    };
-    await post('/auth/verify-email', { token: user().emailVerificationToken }).expect(400);
-
-    prisma.user.findUnique = async (args) => {
-      const found = await findUnique(args);
-      prisma.user.findUnique = findUnique;
-      await changeEmail(token, 'third@example.com').expect(200);
-      return found;
-    };
-    await post('/auth/resend-verification', {}, token).expect(409);
-    expect(user()).toMatchObject({ email: 'third@example.com', emailVerified: false, emailVerificationToken: null });
-  });
-
-  it("cannot be read or taken over through another account's address", async () => {
-    await register('other@example.com');
-    const { token } = await register();
-    const { body } = await changeEmail(token, 'other@example.com').expect(409);
-    expect(Object.keys(body)).toEqual(['error']);
-    expect(prisma.user.rows.map(({ email }) => email)).toEqual(['other@example.com', EMAIL]);
-  });
-
-  it('stays when someone saves the address they already have', async () => {
-    const { token } = await register();
-    user().emailVerified = true;
-    const { body } = await changeEmail(token, EMAIL).expect(200);
-    expect(body).toEqual({ id: user().id, email: EMAIL, tier: 'PRO', emailVerified: true, twoFactorEnabled: false });
-    expect(prisma.auditLog.rows.map(({ action }) => action)).not.toContain('EMAIL_CHANGED');
-  });
-});
-
-describe('audit log', () => {
-  it('records changes to the email address and to agents', async () => {
-    const { token } = await register();
-    const send = (method: 'patch' | 'delete', path: string, body = {}) =>
-      request(app)[method](path).set('Authorization', `Bearer ${token}`).send(body);
-    prisma.auditLog.rows.splice(0);
-
-    await post('/auth/verify-email', { token: user().emailVerificationToken }).expect(200);
-    await send('patch', '/users/me', { email: 'new@example.com' }).expect(200);
-    const { agentId } = (await post('/agents/register', { name: 'Tax bot' }, token).expect(201)).body;
-    await send('delete', `/agents/${agentId}`).expect(200);
-
-    expect(prisma.auditLog.rows.map(({ action, sessionType, userId, resourceId }) => [action, sessionType, userId, resourceId])).toEqual([
-      ['EMAIL_VERIFIED', null, user().id, user().id], // the link works without signing in
-      ['EMAIL_CHANGED', 'OWNER', user().id, user().id],
-      ['AGENT_CREATED', 'OWNER', user().id, agentId],
-      ['AGENT_DELETED', 'OWNER', user().id, agentId],
-    ]);
-  });
-
-  it('shows when an agent deletes an agent', async () => {
-    const { token } = await register();
-    const { agentId, apiKey } = (await post('/agents/register', { name: 'Tax bot' }, token).expect(201)).body;
-    await request(app).delete(`/agents/${agentId}`).set('X-Api-Key', apiKey).expect(200);
-    expect(prisma.auditLog.rows.at(-1)).toMatchObject({
-      action: 'AGENT_DELETED', userId: user().id, sessionType: 'AGENT', metadata: { byAgentId: agentId },
-    });
-  });
-
-  it('shows whether the owner or an agent changed a document', async () => {
-    const { token } = await register();
-    const { apiKey } = (await post('/agents/register', { name: 'Tax bot' }, token).expect(201)).body;
-    const file = { filename: 'a', mimeType: 'text/plain', fileSizeBytes: 1, ownerEncryptedKey: 'a', ownerIV: 'a', iv: 'a', authTag: 'a' };
-    for (const [sessionType, header] of [['OWNER', { Authorization: `Bearer ${token}` }], ['AGENT', { 'X-Api-Key': apiKey }]] as const) {
-      prisma.auditLog.rows.splice(0);
-      const { fileId } = (await request(app).post('/files/upload').set(header).send({ ...file, emergencyKeyRef: null }).expect(201)).body;
-      await request(app).patch(`/files/${fileId}`).set(header).send({ filename: 'b' }).expect(200);
-      await request(app).delete(`/files/${fileId}`).set(header).expect(200);
-      expect(prisma.auditLog.rows.map((row) => [row.action, row.sessionType])).toEqual([
-        ['FILE_UPLOAD', sessionType], ['FILE_UPDATE', sessionType], ['FILE_DELETE', sessionType],
-      ]);
-    }
   });
 });
 

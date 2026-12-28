@@ -6,10 +6,10 @@ Welcome to Legacy Shield! This guide will help you set up your development envir
 
 Before you begin, ensure you have installed:
 
-- **Node.js 24** and **npm 11**
+- **Node.js 20+** and **npm 10+**
   ```bash
-  node --version  # Should be v24.x.x
-  npm --version   # Should be v11.x.x
+  node --version  # Should be v20.x.x or higher
+  npm --version   # Should be v10.x.x or higher
   ```
 
 - **Docker Desktop**
@@ -326,7 +326,7 @@ cd packages/web && npm run dev
 
 ## ✅ Checklist for First-Time Setup
 
-- [ ] Node.js 24 installed
+- [ ] Node.js 20+ installed
 - [ ] Docker Desktop installed and running
 - [ ] Repository cloned
 - [ ] `npm install` completed
