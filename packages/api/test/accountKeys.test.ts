@@ -297,6 +297,52 @@ describe('agents', () => {
   });
 });
 
+describe('email verification', () => {
+  const changeEmail = (token: string, email: string) =>
+    request(app).patch('/users/me').set('Authorization', `Bearer ${token}`).send({ email });
+
+  it('does not accept a link sent to the previous address', async () => {
+    const { token } = await register();
+    const oldLink = user().emailVerificationToken;
+    await changeEmail(token, 'new@example.com').expect(200);
+    await post('/auth/verify-email', { token: oldLink }).expect(400);
+    expect(user().emailVerified).toBe(false);
+
+    await post('/auth/resend-verification', {}, token).expect(200);
+    await post('/auth/verify-email', { token: user().emailVerificationToken }).expect(200);
+    expect(user().emailVerified).toBe(true);
+  });
+
+  it('does not accept it either when the address changes at the same moment', async () => {
+    const { token } = await register();
+    const { findFirst, findUnique } = prisma.user;
+    prisma.user.findFirst = async (args) => {
+      const found = await findFirst(args);
+      prisma.user.findFirst = findFirst;
+      await changeEmail(token, 'second@example.com').expect(200);
+      return found;
+    };
+    await post('/auth/verify-email', { token: user().emailVerificationToken }).expect(400);
+
+    prisma.user.findUnique = async (args) => {
+      const found = await findUnique(args);
+      prisma.user.findUnique = findUnique;
+      await changeEmail(token, 'third@example.com').expect(200);
+      return found;
+    };
+    await post('/auth/resend-verification', {}, token).expect(409);
+    expect(user()).toMatchObject({ email: 'third@example.com', emailVerified: false, emailVerificationToken: null });
+  });
+
+  it('stays when someone saves the address they already have', async () => {
+    const { token } = await register();
+    user().emailVerified = true;
+    const { body } = await changeEmail(token, EMAIL).expect(200);
+    expect(body).toEqual({ id: user().id, email: EMAIL, tier: 'PRO', emailVerified: true, twoFactorEnabled: false });
+    expect(prisma.auditLog.rows.map(({ action }) => action)).not.toContain('EMAIL_CHANGED');
+  });
+});
+
 describe('audit log', () => {
   it('records changes to the email address and to agents', async () => {
     const { token } = await register();
@@ -315,6 +361,15 @@ describe('audit log', () => {
       ['AGENT_CREATED', user().id, agentId],
       ['AGENT_DELETED', user().id, agentId],
     ]);
+  });
+
+  it('shows when an agent deletes an agent', async () => {
+    const { token } = await register();
+    const { agentId, apiKey } = (await post('/agents/register', { name: 'Tax bot' }, token).expect(201)).body;
+    await request(app).delete(`/agents/${agentId}`).set('X-Api-Key', apiKey).expect(200);
+    expect(prisma.auditLog.rows.at(-1)).toMatchObject({
+      action: 'AGENT_DELETED', userId: user().id, sessionType: 'AGENT', metadata: { byAgentId: agentId },
+    });
   });
 });
 
