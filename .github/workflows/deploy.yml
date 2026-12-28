@@ -61,6 +61,17 @@ jobs:
               -f /opt/legacyshield/app/infrastructure/legacy-minio.compose.yml \
               up -d --build api ls-legacy-minio
 
+            # Read-only. The `prisma migrate deploy` above fails on every deploy
+            # (no DATABASE_URL on the host), and some columns in schema.prisma have
+            # no migration. So show how the production database really compares.
+            echo "Database command at container startup:"
+            docker inspect legacyshield-api-1 --format '{{json .Config.Cmd}}{{json .Config.Entrypoint}}' \
+              | grep -oE 'prisma (migrate|db) [a-z -]+' || echo "(none)"
+            timeout 60 docker exec legacyshield-api-1 npx prisma migrate status || true
+            echo "SQL still needed for the database to match schema.prisma:"
+            timeout 60 docker exec legacyshield-api-1 sh -c \
+              'npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script' || true
+
             # ----- API storage gate -----
             # Poll the public storage probe until it reports reachable: true,
             # or fail the deploy after 60s. Catches bucket / endpoint /

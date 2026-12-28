@@ -284,7 +284,7 @@ This is a private project. For the development team:
 
 ## 📊 Pricing
 
-- **Free Tier**: 15 documents, 1 emergency contact
+- **Free Tier**: 10 documents, 1 emergency contact
 - **Pro Tier**: $10/month or $500 lifetime
   - 100 documents
   - 5 emergency contacts
