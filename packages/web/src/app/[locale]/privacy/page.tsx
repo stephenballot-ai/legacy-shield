@@ -17,7 +17,7 @@ export default function PrivacyPage() {
         <h1 className="text-4xl font-bold text-navy-900 mb-2" style={{ color: '#1e3a5f' }}>
           Privacy Policy
         </h1>
-        <p className="text-fg-muted mb-12">Last updated: February 15, 2026</p>
+        <p className="text-fg-muted mb-12">Last updated: December 28, 2026</p>
 
         <div className="prose prose-lg ls-prose max-w-none space-y-6 text-fg leading-relaxed">
 
@@ -53,8 +53,8 @@ export default function PrivacyPage() {
             <p className="font-medium mt-4">Your documents</p>
             <p>
               Your files are encrypted with AES-256-GCM on your device before upload. We store only
-              the encrypted data. We cannot decrypt, read, or access your documents — this is
-              zero-knowledge encryption by design.
+              the encrypted data and encrypted keys. We cannot decrypt or read your documents. We can see
+              their names, types, sizes, categories, tags and dates.
             </p>
 
             <p className="font-medium mt-4">Emergency contacts</p>

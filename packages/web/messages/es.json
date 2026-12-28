@@ -83,7 +83,7 @@
     },
     "sentinelX": {
       "title": "Seguridad Sin Concesiones",
-      "subtitle": "Impulsado por el motor Sentinel-X, nuestro protocolo de cifrado garantiza que ni siquiera nosotros podemos ver tus datos. Solo tú tienes las llaves."
+      "subtitle": "Impulsado por el motor Sentinel-X, nuestro protocolo de cifrado garantiza que ni siquiera nosotros podemos abrir tus documentos. Solo tú tienes las llaves."
     },
     "proof": {
       "title": "No podemos ver tus archivos. Literalmente.",
@@ -98,7 +98,7 @@
       "points": {
         "keys": {
           "title": "Tú tienes las llaves",
-          "desc": "Tu llave de cifrado se deriva de tu contraseña y nunca sale de tu dispositivo. No la guardamos, no la vemos."
+          "desc": "Tu contraseña se queda en tu navegador y protege tu clave de cifrado. Solo guardamos esa clave cifrada."
         },
         "infra": {
           "title": "Infraestructura Soberana",
@@ -202,7 +202,7 @@
   "continuity": {
     "metadata": {
       "title": "Tus Datos Son Tuyos — Promesa de Continuidad y Seguridad de LegacyShield",
-      "description": "¿Qué pasa si LegacyShield cierra? Tus datos siguen siendo tuyos. El cifrado de conocimiento cero significa que nunca tenemos tus claves."
+      "description": "¿Qué pasa si LegacyShield cierra? Tus datos siguen siendo tuyos. El cifrado de conocimiento cero significa que no podemos abrir tus documentos."
     },
     "hero": {
       "title": "Tus Datos Son Tuyos. Siempre.",
@@ -216,12 +216,12 @@
         "desc": "Si alguna vez decidimos cerrar LegacyShield, te daremos al menos 90 días para exportar tus datos."
       },
       "point2": {
-        "title": "Herramienta de exportación siempre disponible",
-        "desc": "Descarga todo con un clic. Tus archivos, tus contactos, tu configuración — todo."
+        "title": "Descarga cuando quieras",
+        "desc": "Puedes descargar tú mismo cada documento, descifrado y en su formato original."
       },
       "point3": {
         "title": "Tus claves, tus archivos",
-        "desc": "Las claves de cifrado se derivan de TU contraseña — nunca las tenemos. Si nuestros servidores desaparecen, tus archivos son datos cifrados — pero siempre puedes re-derivar la clave."
+        "desc": "Tus documentos se abren con tu contraseña o tu frase de desbloqueo, y nosotros no tenemos ninguna de las dos. Los archivos y las claves cifrados están en nuestros servidores, así que descarga lo que quieras conservar antes de un cierre."
       },
       "point4": {
         "title": "Sin bloqueo de proveedor",
@@ -236,8 +236,8 @@
       "title": "¿Qué pasa si los hackean?",
       "intro": "Toda empresa es un objetivo potencial. Esto es lo que pasa si alguien vulnera nuestros servidores.",
       "point1": {
-        "title": "Conocimiento cero = violación expone solo datos cifrados",
-        "desc": "Los atacantes encontrarían datos cifrados sin sentido. Sin tu contraseña, no pueden descifrar nada."
+        "title": "Conocimiento cero: tus documentos siguen cifrados",
+        "desc": "Los atacantes podrían ver los datos de la cuenta y los nombres de los archivos, pero no el contenido de tus documentos. Para eso necesitan tu contraseña o tu frase de desbloqueo."
       },
       "point2": {
         "title": "No existe ninguna clave maestra",
@@ -249,7 +249,7 @@
       },
       "point4": {
         "title": "Tu contraseña nunca sale de tu dispositivo",
-        "desc": "Nunca vemos tu contraseña. Permanece en tu dispositivo y se usa para derivar tu clave de cifrado localmente."
+        "desc": "Tu navegador la convierte en una clave de acceso aparte, y solo recibimos esa. Las cuentas anteriores a diciembre de 2026 cambian a este sistema la próxima vez que inicien sesión."
       }
     },
     "privacyLaws": {
@@ -334,11 +334,11 @@
     },
     "zeroKnowledge": {
       "title": "El Zero-Knowledge Va Más Allá",
-      "subtitle": "Incluso si alguien vulnerara nuestros servidores, solo encontraría ruido cifrado.",
+      "subtitle": "Incluso si alguien vulnerara nuestros servidores, tus documentos seguirían cifrados.",
       "point1": "No podemos leer tus archivos. No es que \"no queramos\" — no podemos.",
       "point2": "Ningún servicio americano toca jamás tus datos sin cifrar.",
-      "point3": "Tu clave de cifrado nunca sale de tu navegador.",
-      "point4": "Incluso una brecha del servidor solo produce blobs cifrados sin significado."
+      "point3": "Tu clave solo sale de tu navegador cifrada con tu contraseña.",
+      "point4": "Vemos los datos de la cuenta, los nombres y el tamaño de los archivos, pero no su contenido."
     },
     "honesty": {
       "title": "Lo Que No Podemos Evitar",
@@ -355,7 +355,7 @@
       },
       "keyDerivation": {
         "label": "Derivación de Clave",
-        "value": "Argon2id — tu contraseña, tu dispositivo"
+        "value": "PBKDF2, 600.000 iteraciones — tu contraseña, tu dispositivo"
       },
       "storage": {
         "label": "Almacenamiento",

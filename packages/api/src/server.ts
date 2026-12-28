@@ -251,7 +251,7 @@ app.get('/.well-known/agent.json', (_req: Request, res: Response) => {
         rateLimit: '5 per hour per IP',
       },
     },
-    capabilities: ['encrypted-storage', 'file-management', 'emergency-access', 'heartbeat'],
+    capabilities: ['encrypted-storage', 'file-management', 'heartbeat'],
     mcp: 'https://api.legacyshield.eu/.well-known/mcp.json',
     dataResidency: 'EU (Hetzner, Germany — European-owned infrastructure)',
     encryption: 'AES-256-GCM, zero-knowledge (server never sees plaintext)',
@@ -328,7 +328,13 @@ app.use((req: Request, res: Response) => {
 
 // Global error handler
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
+app.use((err: Error & { type?: string }, req: Request, res: Response, _next: NextFunction) => {
+  // Don't log it: the message can quote the request, which may hold a password
+  if (err.type === 'entity.parse.failed') {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid JSON' } });
+    return;
+  }
+
   logger.error({
     error: err.message,
     stack: err.stack,

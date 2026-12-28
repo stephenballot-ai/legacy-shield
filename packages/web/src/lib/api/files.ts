@@ -34,6 +34,8 @@ interface UploadFileParams {
   emergencyIV?: string | null;
   iv: string;
   authTag: string;
+  /** Which emergency key was used. The server refuses the upload if it is not the current one */
+  emergencyKeyRef: string | null;
 }
 
 interface UploadFileResponse {
@@ -52,6 +54,16 @@ interface GetFileResponse {
   emergencyIV: string | null;
   iv: string;
   authTag: string;
+}
+
+/** The key of one document, encrypted with the master key and the emergency key */
+export interface FileKey {
+  id: string;
+  filename: string;
+  ownerEncryptedKey: string;
+  ownerIV: string;
+  emergencyEncryptedKey: string | null;
+  emergencyIV: string | null;
 }
 
 interface UpdateFileParams {
@@ -78,6 +90,8 @@ export const filesApi = {
 
   uploadFile: (metadata: UploadFileParams) =>
     api.post<UploadFileResponse>('/files/upload', metadata),
+
+  listFileKeys: () => api.get<{ files: FileKey[] }>('/files/keys'),
 
   uploadToPresignedUrl: async (url: string, encryptedBlob: Blob, fileId?: string): Promise<void> => {
     // If fileId provided, use proxy endpoint with bearer auth + refresh-on-401.

@@ -15,9 +15,18 @@ datasource db {
 // ============================================================================
 
 model User {
-  id           String @id @default(uuid())
-  email        String @unique
-  passwordHash String
+  id    String @id @default(uuid())
+  email String @unique
+
+  // Sign-in and encryption keys. See docs/account-keys.md
+  authVersion        Int     @default(1)
+  passwordHash       String  @default("") // Version 1
+  keyDerivationSalt  String  @default("") // Version 1
+  loginSalt          String?
+  kdfIterations      Int?
+  loginKeyHash       String?
+  wrappedMasterKey   String?
+  wrappedMasterKeyIv String?
 
   // Account status
   emailVerified            Boolean   @default(false)
@@ -44,13 +53,14 @@ model User {
   twoFactorEnabled Boolean  @default(false)
   recoveryCodes    String[]
 
-  // Key derivation (MUST be set at registration, NEVER changes)
-  keyDerivationSalt String
-
-  // Emergency access
-  emergencyKeyEncrypted String?
-  emergencyKeySalt      String?
-  emergencyPhraseHash   String?
+  // Emergency access. See docs/account-keys.md
+  emergencyKeyEncrypted  String? // With the master key
+  emergencyKeySalt       String?
+  emergencyPhraseHash    String? // Version 1. If set, the version 2 columns below don't count
+  emergencyKdfIterations Int?
+  emergencyLoginKeyHash  String?
+  emergencyWrappedKey    String? // The emergency key, encrypted with the unlock phrase
+  emergencyWrappedKeyIv  String?
 
   // Metadata
   createdAt   DateTime  @default(now())

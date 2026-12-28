@@ -83,7 +83,7 @@
     },
     "sentinelX": {
       "title": "Sicurezza Senza Compromessi",
-      "subtitle": "Alimentato dal motore Sentinel-X, il nostro protocollo di crittografia garantisce che nemmeno noi possiamo vedere i tuoi dati. Solo tu detieni le chiavi."
+      "subtitle": "Alimentato dal motore Sentinel-X, il nostro protocollo di crittografia garantisce che nemmeno noi possiamo aprire i tuoi documenti. Solo tu detieni le chiavi."
     },
     "proof": {
       "title": "Non Possiamo Vedere i Tuoi File. Letteralmente.",
@@ -98,7 +98,7 @@
       "points": {
         "keys": {
           "title": "Tu detieni le chiavi",
-          "desc": "La tua chiave di crittografia è derivata dalla tua password e non lascia mai il tuo dispositivo. Non la conserviamo, non la vediamo."
+          "desc": "La tua password resta nel tuo browser e protegge la tua chiave di crittografia. Conserviamo quella chiave solo crittografata."
         },
         "infra": {
           "title": "Infrastruttura Sovrana",
@@ -202,7 +202,7 @@
   "continuity": {
     "metadata": {
       "title": "I Tuoi Dati Sono Tuoi — Promessa di Continuità e Sicurezza LegacyShield",
-      "description": "Cosa succede se LegacyShield chiude? I tuoi dati rimangono tuoi. La crittografia zero-knowledge significa che non deteniamo mai le tue chiavi."
+      "description": "Cosa succede se LegacyShield chiude? I tuoi dati rimangono tuoi. La crittografia zero-knowledge significa che non possiamo aprire i tuoi documenti."
     },
     "hero": {
       "title": "I Tuoi Dati Sono Tuoi. Sempre.",
@@ -216,12 +216,12 @@
         "desc": "Se mai decidessimo di chiudere LegacyShield, ti daremo almeno 90 giorni per esportare i tuoi dati."
       },
       "point2": {
-        "title": "Strumento di esportazione sempre disponibile",
-        "desc": "Scarica tutto con un clic. I tuoi file, i tuoi contatti, le tue impostazioni — tutto."
+        "title": "Scarica quando vuoi",
+        "desc": "Puoi scaricare tu stesso ogni documento, decifrato e nel formato originale."
       },
       "point3": {
         "title": "Le tue chiavi, i tuoi file",
-        "desc": "Le chiavi di crittografia derivano dalla TUA password — non le deteniamo mai. Se i nostri server scompaiono, i tuoi file sono dati crittografati — ma puoi sempre ri-derivare la chiave."
+        "desc": "I tuoi documenti si aprono con la tua password o la tua frase di sblocco, e noi non abbiamo né l'una né l'altra. I file e le chiavi crittografati sono sui nostri server, quindi prima di una chiusura scarica ciò che vuoi conservare."
       },
       "point4": {
         "title": "Nessun vincolo",
@@ -236,8 +236,8 @@
       "title": "Cosa succede se venite hackerati?",
       "intro": "Ogni azienda è un potenziale bersaglio. Ecco cosa succede se qualcuno viola i nostri server.",
       "point1": {
-        "title": "Zero-knowledge = violazione espone solo dati crittografati",
-        "desc": "Gli attaccanti troverebbero dati crittografati privi di significato. Senza la tua password, non possono decifrare nulla."
+        "title": "Zero-knowledge: i tuoi documenti restano crittografati",
+        "desc": "Gli attaccanti potrebbero vedere i dati dell'account e i nomi dei file, ma non il contenuto dei documenti. Per quello serve la tua password o la tua frase di sblocco."
       },
       "point2": {
         "title": "Non esiste alcuna chiave master",
@@ -249,7 +249,7 @@
       },
       "point4": {
         "title": "La tua password non lascia mai il tuo dispositivo",
-        "desc": "Non vediamo mai la tua password. Rimane sul tuo dispositivo e viene utilizzata per derivare la tua chiave di crittografia localmente."
+        "desc": "Il tuo browser ne ricava una chiave di accesso separata, e noi riceviamo solo quella. Gli account creati prima di dicembre 2026 passano a questo sistema al prossimo accesso."
       }
     },
     "privacyLaws": {
@@ -334,11 +334,11 @@
     },
     "zeroKnowledge": {
       "title": "Lo Zero-Knowledge Va Oltre",
-      "subtitle": "Anche in caso di violazione dei nostri server, gli aggressori troverebbero solo rumore crittografato.",
+      "subtitle": "Anche in caso di violazione dei nostri server, i tuoi documenti resterebbero crittografati.",
       "point1": "Non possiamo leggere i tuoi file. Non \"non vogliamo\" — non possiamo.",
       "point2": "Nessun servizio americano tocca mai i tuoi dati non crittografati.",
-      "point3": "La tua chiave di crittografia non lascia mai il tuo browser.",
-      "point4": "Anche una violazione del server produce solo blob crittografati senza significato."
+      "point3": "La tua chiave lascia il browser solo crittografata con la tua password.",
+      "point4": "Vediamo i dati dell’account, i nomi e le dimensioni dei file, ma non il loro contenuto."
     },
     "honesty": {
       "title": "Quello Che Non Possiamo Evitare",
@@ -355,7 +355,7 @@
       },
       "keyDerivation": {
         "label": "Derivazione della Chiave",
-        "value": "Argon2id — la tua password, il tuo dispositivo"
+        "value": "PBKDF2, 600.000 iterazioni — la tua password, il tuo dispositivo"
       },
       "storage": {
         "label": "Archiviazione",

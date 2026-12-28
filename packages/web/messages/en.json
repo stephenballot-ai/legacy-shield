@@ -102,7 +102,7 @@
     },
     "sentinelX": {
       "title": "Security Without Compromise",
-      "subtitle": "Powered by the Sentinel-X engine, our encryption protocol ensures that even we cannot see your data. You hold the only keys."
+      "subtitle": "Powered by the Sentinel-X engine, our encryption protocol ensures that even we cannot open your documents. You hold the only keys."
     },
     "proof": {
       "title": "We Can't See Your Files. Literally.",
@@ -117,7 +117,7 @@
       "points": {
         "keys": {
           "title": "You Hold the Keys",
-          "desc": "Your encryption key is derived from your password and never leaves your device. We don't store it, we don't see it, and we can't reset it."
+          "desc": "Your password stays in your browser and protects your encryption key. We only store that key encrypted, and we can't reset your password."
         },
         "infra": {
           "title": "Sovereign Infrastructure",
@@ -255,11 +255,11 @@
     },
     "zeroKnowledge": {
       "title": "Zero-Knowledge Goes Further",
-      "subtitle": "Even if someone breached our servers, they’d get nothing but encrypted noise.",
+      "subtitle": "If someone breached our servers, your documents would still be encrypted.",
       "point1": "We can’t read your files. Not won’t — can’t.",
       "point2": "No American service ever touches your unencrypted data.",
-      "point3": "Your encryption key never leaves your browser.",
-      "point4": "Even a server breach yields only meaningless encrypted blobs."
+      "point3": "Your encryption key only leaves your browser encrypted with your password.",
+      "point4": "We can see account details, file names and sizes, but not what is in your files."
     },
     "honesty": {
       "title": "What We Can’t Avoid",
@@ -276,7 +276,7 @@
       },
       "keyDerivation": {
         "label": "Key Derivation",
-        "value": "Argon2id — your password, your device"
+        "value": "PBKDF2, 600,000 rounds — your password, your device"
       },
       "storage": {
         "label": "Storage",
@@ -300,7 +300,7 @@
   "continuity": {
     "metadata": {
       "title": "Your Data Is Yours — LegacyShield Continuity & Security Promise",
-      "description": "What happens if LegacyShield shuts down? Your data stays yours. Zero-knowledge encryption means we never hold your keys."
+      "description": "What happens if LegacyShield shuts down? Your data stays yours. Zero-knowledge encryption means we can't open your documents."
     },
     "hero": {
       "title": "Your Data Is Yours. Always.",
@@ -314,12 +314,12 @@
         "desc": "If we ever decide to shut down LegacyShield, we will give you at least 90 days' notice to export your data."
       },
       "point2": {
-        "title": "Export tool always available",
-        "desc": "Download everything in one click. Your files, your contacts, your settings — all of it."
+        "title": "Download any time",
+        "desc": "You can download every document yourself, decrypted and in its original format."
       },
       "point3": {
         "title": "Your keys, your files",
-        "desc": "Encryption keys are derived from YOUR password — we never hold them. If our servers disappear, your files are encrypted blobs — but you can always re-derive the key."
+        "desc": "Your documents open with your password or unlock phrase, and we have neither. The encrypted files and keys are on our servers, so download what you want to keep before a shutdown."
       },
       "point4": {
         "title": "No lock-in",
@@ -334,8 +334,8 @@
       "title": "What if we get hacked?",
       "intro": "Every company is a potential target. Here's what happens if someone breaches our servers.",
       "point1": {
-        "title": "Zero-knowledge = breach exposes only encrypted blobs",
-        "desc": "Attackers would find meaningless encrypted data. Without your password, they can't decrypt anything."
+        "title": "Zero-knowledge: your documents stay encrypted",
+        "desc": "Attackers could see account details and file names, but not what is in your documents. For that they need your password or unlock phrase."
       },
       "point2": {
         "title": "No master key exists anywhere",
@@ -347,7 +347,7 @@
       },
       "point4": {
         "title": "Your password never leaves your device",
-        "desc": "We never see your password. It stays on your device and is used to derive your encryption key locally."
+        "desc": "Your browser turns it into a separate login key, and we only receive that. Accounts from before December 2026 switch to this the next time they sign in."
       }
     },
     "privacyLaws": {

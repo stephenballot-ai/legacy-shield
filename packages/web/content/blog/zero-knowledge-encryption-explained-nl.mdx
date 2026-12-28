@@ -82,13 +82,13 @@ Dropbox is een geweldige tool voor het synchroniseren van bestanden. Maar het is
 
 Dit is precies wat er gebeurt wanneer je een document opslaat bij LegacyShield:
 
-1. **Sleutelafleiding**: Je hoofdwachtwoord wordt omgezet in een encryptiesleutel met Argon2id — een geheugen-intensieve sleutelafleidingsfunctie die bestand is tegen brute-force aanvallen
+1. **Sleutelafleiding**: Van je wachtwoord wordt een sleutel gemaakt met PBKDF2 en 600.000 rondes, waardoor raden traag gaat. Die sleutel beschermt je encryptiesleutel. Het wachtwoord zelf blijft in je browser
 2. **Lokale encryptie**: Je bestand wordt in je browser versleuteld met AES-256-GCM, dat zowel vertrouwelijkheid als integriteit biedt
 3. **Versleutelde upload**: Alleen de versleutelde data wordt naar onze servers gestuurd
-4. **Opslag**: Wij slaan de versleutelde blob op. We zien nooit de sleutel, het originele bestand, of zelfs de bestandsnaam
+4. **Opslag**: Wij slaan de versleutelde blob op. We zien nooit je sleutel of het originele bestand. Gegevens zoals de bestandsnaam en grootte zien we wel
 5. **Ontsleuteling**: Wanneer jij (of je geautoriseerde noodcontact) het bestand nodig hebt, wordt het gedownload en lokaal in de browser ontsleuteld
 
-Op geen enkel moment bestaat er onversleutelde data op onze servers.
+Op geen enkel moment staat je onversleutelde document op onze servers.
 
 ## De Conclusie
 

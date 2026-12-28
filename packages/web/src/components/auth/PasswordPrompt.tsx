@@ -5,20 +5,17 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { useCryptoStore } from '@/store/cryptoStore';
-import { useAuthStore } from '@/store/authStore';
-import { deriveMasterKey } from '@/lib/crypto/keyDerivation';
-import { usersApi, type UserProfile } from '@/lib/api/users';
+import { NothingOpensError, unlock, WrongPasswordError } from '@/lib/account';
 import { Lock } from 'lucide-react';
 
 interface PasswordPromptProps {
-  onUnlocked: () => void;
+  onUnlocked?: () => void;
 }
 
 export function PasswordPrompt({ onUnlocked }: PasswordPromptProps) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const salt = useAuthStore((s) => s.salt);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,48 +25,16 @@ export function PasswordPrompt({ onUnlocked }: PasswordPromptProps) {
     setError(null);
 
     try {
-      // Use persisted salt from login, fall back to API
-      let derivationSalt = salt;
-      let profile: UserProfile | null = null;
-      if (!derivationSalt) {
-        profile = await usersApi.getMe();
-        derivationSalt = profile?.keyDerivationSalt ?? null;
-      }
-      if (!derivationSalt) throw new Error('Account key derivation salt is missing. Please contact support.');
-
-      const masterKey = await deriveMasterKey(password, derivationSalt);
-      useCryptoStore.getState().setMasterKey(masterKey);
-
-      // Also recover emergency key if available
-      if (!profile) profile = await usersApi.getMe();
-      if (profile.emergencyKeyEncrypted && profile.emergencyKeySalt) {
-        try {
-          const [encB64, ivB64] = profile.emergencyKeyEncrypted.split(':');
-          if (encB64 && ivB64) {
-            const fromBase64 = (b64: string): ArrayBuffer => {
-              const binary = atob(b64);
-              const bytes = new Uint8Array(binary.length);
-              for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-              return bytes.buffer;
-            };
-            const rawKey = await crypto.subtle.decrypt(
-              { name: 'AES-GCM', iv: new Uint8Array(fromBase64(ivB64)) },
-              masterKey,
-              fromBase64(encB64)
-            );
-            const emergencyKey = await crypto.subtle.importKey(
-              'raw', rawKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
-            );
-            useCryptoStore.getState().setEmergencyKey(emergencyKey);
-          }
-        } catch {
-          // Non-critical
-        }
-      }
-
-      onUnlocked();
-    } catch {
-      setError('Incorrect password. Please try again.');
+      useCryptoStore.getState().setKeys(await unlock(password));
+      onUnlocked?.();
+    } catch (err) {
+      setError(
+        err instanceof WrongPasswordError
+          ? 'Incorrect password. Please try again.'
+          : err instanceof NothingOpensError
+            ? err.message
+            : 'Could not unlock your vault. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -82,7 +47,7 @@ export function PasswordPrompt({ onUnlocked }: PasswordPromptProps) {
       </div>
       <h3 className="text-lg font-semibold text-fg mb-1">Vault Locked</h3>
       <p className="text-sm text-fg-muted mb-6 text-center max-w-sm">
-        Your session is active but your encryption keys need to be re-derived. Enter your password to unlock.
+        You are still signed in, but your encryption keys are gone from this tab. Enter your password to unlock.
       </p>
       <form onSubmit={handleSubmit} className="w-full max-w-xs space-y-4">
         <Input

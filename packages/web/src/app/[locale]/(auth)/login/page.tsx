@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { TwoFactorInput } from '@/components/auth/TwoFactorInput';
 import { useAuthStore } from '@/store/authStore';
+import { NothingOpensError } from '@/lib/account';
 import { ApiError } from '@/lib/api/client';
 
 import { useTranslations } from 'next-intl';
@@ -15,23 +16,21 @@ export default function LoginPage() {
   const t = useTranslations('auth.login');
   const router = useRouter();
   const [step, setStep] = useState<'login' | '2fa'>('login');
-  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const { verifyTwoFactor, isLoading } = useAuthStore();
 
-  const handleTwoFactor = (pwd: string) => {
-    setPassword(pwd);
-    setStep('2fa');
-  };
+  const handleTwoFactor = () => setStep('2fa');
 
   const handleVerify2FA = async (code: string) => {
     setError('');
     try {
-      await verifyTwoFactor(code, password);
+      await verifyTwoFactor(code);
       router.push('/dashboard');
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.code === 'INVALID_TWO_FACTOR_CODE' ? 'Invalid code' : err.message);
+      } else if (err instanceof NothingOpensError) {
+        setError(err.message);
       } else {
         setError('Verification failed');
       }

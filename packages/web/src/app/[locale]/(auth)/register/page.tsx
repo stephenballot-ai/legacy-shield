@@ -5,16 +5,12 @@ import { useRouter } from 'next/navigation';
 import { Link } from '@/i18n/routing';
 import { Card } from '@/components/ui/Card';
 import { RegisterForm } from '@/components/auth/RegisterForm';
-import { useAuthStore } from '@/store/authStore';
-import { deriveMasterKey } from '@/lib/crypto/keyDerivation';
-import { useCryptoStore } from '@/store/cryptoStore';
 
 import { useTranslations } from 'next-intl';
 
 export default function RegisterPage() {
   const t = useTranslations('auth.register');
   const router = useRouter();
-  const { login: authLogin } = useAuthStore();
   const [isReferred, setIsReferred] = useState(false);
 
   useEffect(() => {
@@ -23,13 +19,7 @@ export default function RegisterPage() {
     }
   }, []);
 
-  const handleRegistered = async (email: string, password: string, salt: string) => {
-    try {
-      await authLogin(email, password);
-    } catch {
-      const masterKey = await deriveMasterKey(password, salt);
-      useCryptoStore.getState().setMasterKey(masterKey);
-    }
+  const handleRegistered = () => {
     const fbq = (window as unknown as { fbq?: (...args: unknown[]) => void }).fbq;
     if (typeof window !== 'undefined' && fbq) {
       fbq('track', 'CompleteRegistration');
@@ -73,8 +63,8 @@ export default function RegisterPage() {
           {t('title')}
         </h1>
         <p className="mt-[var(--s-4)] text-[13px] leading-[var(--lh-loose)] text-fg-muted">
-          Your master key is derived in your browser and never leaves it. We hold the
-          ciphertext; you hold the only thing that can read it.
+          Your master key is made in your browser, and we only receive it encrypted with your
+          password. Without that password nobody can open it, including us.
         </p>
       </div>
 

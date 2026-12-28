@@ -8,7 +8,9 @@ import { Mail, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
+import { useScriptsReady } from '@/lib/utils/useScriptsReady';
 import { useAuthStore } from '@/store/authStore';
+import { NothingOpensError, WrongPasswordError } from '@/lib/account';
 import { ApiError } from '@/lib/api/client';
 import { useTranslations } from 'next-intl';
 
@@ -20,7 +22,7 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>;
 
 interface LoginFormProps {
-  onTwoFactor: (password: string) => void;
+  onTwoFactor: () => void;
   onSuccess: () => void;
 }
 
@@ -29,6 +31,7 @@ export function LoginForm({ onTwoFactor, onSuccess }: LoginFormProps) {
   const [error, setError] = useState('');
   const login = useAuthStore((s) => s.login);
   const isLoading = useAuthStore((s) => s.isLoading);
+  const ready = useScriptsReady();
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -39,12 +42,16 @@ export function LoginForm({ onTwoFactor, onSuccess }: LoginFormProps) {
     try {
       const result = await login(data.email, data.password);
       if (result.requiresTwoFactor) {
-        onTwoFactor(data.password);
+        onTwoFactor();
       } else {
         onSuccess();
       }
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof WrongPasswordError) {
+        setError('Invalid email or password');
+      } else if (err instanceof NothingOpensError) {
+        setError(err.message);
+      } else if (err instanceof ApiError) {
         setError(err.code === 'INVALID_CREDENTIALS' ? 'Invalid email or password' : err.message);
       } else {
         setError('Something went wrong. Please try again.');
@@ -78,7 +85,7 @@ export function LoginForm({ onTwoFactor, onSuccess }: LoginFormProps) {
         {...register('password')}
       />
 
-      <Button type="submit" isLoading={isLoading} className="w-full">
+      <Button type="submit" isLoading={isLoading} disabled={!ready} className="w-full">
         {t('submit')}
       </Button>
     </form>

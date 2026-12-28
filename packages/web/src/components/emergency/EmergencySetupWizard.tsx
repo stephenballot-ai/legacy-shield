@@ -8,185 +8,110 @@ import { Alert } from '@/components/ui/Alert';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmergencyContactForm } from './EmergencyContactForm';
 import { EmergencyInstructions } from './EmergencyInstructions';
+import { PasswordPrompt } from '@/components/auth/PasswordPrompt';
 import { useCryptoStore } from '@/store/cryptoStore';
 import { useAuthStore } from '@/store/authStore';
-import { deriveEmergencyKey, generateSalt } from '@/lib/crypto/keyDerivation';
-import { reencryptFileKey } from '@/lib/crypto/fileEncryption';
-import { emergencyAccessApi } from '@/lib/api/emergencyAccess';
-import { filesApi } from '@/lib/api/files';
+import { isCurrentPhrase, MIN_PHRASE_LENGTH, prepareEmergencyAccess, type PreparedSetup } from '@/lib/emergency';
+import { ConnectionError } from '@/lib/api/client';
+import { emergencyAccessApi, type EmergencyAccessStatus } from '@/lib/api/emergencyAccess';
 import { Check, ChevronLeft, ChevronRight, Key, Lock, Users, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const STEPS = [
   { label: 'Create Phrase', icon: Key },
-  { label: 'Generate Key', icon: Lock },
   { label: 'Encrypt Files', icon: Lock },
   { label: 'Add Contact', icon: Users },
   { label: 'Done', icon: CheckCircle2 },
 ];
 
-export function EmergencySetupWizard({ onComplete }: { onComplete: () => void }) {
+interface EmergencySetupWizardProps {
+  status: EmergencyAccessStatus | null;
+  onComplete: () => void;
+}
+
+export function EmergencySetupWizard({ status, onComplete }: EmergencySetupWizardProps) {
   const [step, setStep] = useState(0);
   const [phrase, setPhrase] = useState('');
   const [phraseConfirm, setPhraseConfirm] = useState('');
   const [phraseError, setPhraseError] = useState<string | null>(null);
 
-  // Derived key state
-  const [emergencyKey, setEmergencyKey] = useState<CryptoKey | null>(null);
-  const [deriving, setDeriving] = useState(false);
-  const [deriveError, setDeriveError] = useState<string | null>(null);
+  const [encrypting, setEncrypting] = useState(false);
+  const [encryptError, setEncryptError] = useState<string | null>(null);
+  /** Waiting for the owner to agree that some documents are left out */
+  const [incomplete, setIncomplete] = useState<PreparedSetup | null>(null);
+  /** Whether contacts can keep using the phrase they have. Null if they never had one, or we can't tell */
+  const [samePhrase, setSamePhrase] = useState<boolean | null>(null);
 
-  // Re-encryption state
-  const [reencryptProgress, setReencryptProgress] = useState({ done: 0, total: 0 });
-  const [reencrypting, setReencrypting] = useState(false);
-  const [reencryptError, setReencryptError] = useState<string | null>(null);
-
-  // Contact state
   const [contactSaving, setContactSaving] = useState(false);
-
-  const [setupError] = useState<string | null>(null);
 
   const masterKey = useCryptoStore((s) => s.masterKey);
   const user = useAuthStore((s) => s.user);
+  const hasContacts = (status?.contactCount ?? 0) > 0;
 
   // Step 1: Validate phrase
-  const handlePhraseNext = () => {
+  const handlePhraseNext = async () => {
     setPhraseError(null);
-    if (phrase.length < 6) {
-      setPhraseError('Phrase must be at least 6 characters');
-      return;
-    }
     if (phrase !== phraseConfirm) {
       setPhraseError('Phrases do not match');
       return;
     }
+    const { emergencyKey } = useCryptoStore.getState();
+    const same = status ? await isCurrentPhrase(phrase, status, emergencyKey) : null;
+    // A shorter phrase from before may stay, so contacts don't need a new one
+    if (phrase.trim().length < MIN_PHRASE_LENGTH && !same) {
+      setPhraseError(`Phrase must be at least ${MIN_PHRASE_LENGTH} characters. Four or more random words work well`);
+      return;
+    }
+    setSamePhrase(same);
     setStep(1);
   };
 
-  // Step 2: Derive emergency key
-  const handleDeriveKey = async () => {
-    setDeriving(true);
-    setDeriveError(null);
+  // Step 2: Make the emergency key and give contacts access to every document
+  const handleEncrypt = async () => {
+    if (!masterKey) return;
+    setEncrypting(true);
+    setEncryptError(null);
     try {
-      const newSalt = generateSalt();
-      const key = await deriveEmergencyKey(phrase, newSalt, true);
-      setEmergencyKey(key);
-
-      // Export emergency key, encrypt with master key for server-side storage
-      // Master key is required so the emergency key can be recovered on future logins
-      if (!masterKey) {
-        setDeriveError('Please sign out and log in again to set up emergency access. Your encryption key needs to be active.');
-        setDeriving(false);
+      const { emergencyKey } = useCryptoStore.getState();
+      const setup = incomplete ?? (await prepareEmergencyAccess(phrase, { masterKey, emergencyKey }));
+      if (setup.skipped.length > 0 && !incomplete) {
+        setIncomplete(setup);
         return;
       }
-      const encryptionKey = masterKey;
-
-      const rawKey = await crypto.subtle.exportKey('raw', key);
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const encryptedKeyBuffer = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv },
-        encryptionKey,
-        rawKey
+      setIncomplete(null);
+      useCryptoStore.getState().setKeys(await setup.save());
+      setStep(hasContacts ? 3 : 2);
+    } catch (err) {
+      setEncryptError(
+        err instanceof ConnectionError
+          ? 'We lost the connection. Your new phrase may or may not be active. Try again, so that you know which phrase works.'
+          : err instanceof Error
+            ? err.message
+            : 'Failed to set up emergency access'
       );
-
-      const toBase64 = (buf: ArrayBuffer | Uint8Array) => {
-        const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-        let binary = '';
-        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-        return btoa(binary);
-      };
-
-      await emergencyAccessApi.setupEmergencyAccess({
-        emergencyPhrase: phrase,
-        emergencyKeyEncrypted: toBase64(encryptedKeyBuffer) + ':' + toBase64(iv),
-        emergencyKeySalt: newSalt,
-      });
-
-      useCryptoStore.getState().setEmergencyKey(key);
-      setStep(2);
-    } catch (err) {
-      setDeriveError(err instanceof Error ? err.message : 'Key derivation failed');
     } finally {
-      setDeriving(false);
+      setEncrypting(false);
     }
   };
 
-  // Step 3: Re-encrypt file keys with emergency key
-  const handleReencryptFiles = async () => {
-    if (!emergencyKey || !masterKey) {
-      setReencryptError('Encryption keys not available. Please sign out, log in, and try again.');
-      return;
-    }
-    setReencrypting(true);
-    setReencryptError(null);
-
-    try {
-      const BATCH_SIZE = 50;
-      let offset = 0;
-      let totalFiles = 0;
-      let processed = 0;
-      
-      while (true) {
-        const res = await filesApi.listFiles({ limit: BATCH_SIZE, offset });
-        const files = res.files;
-        if (files.length === 0) break;
-        
-        // Update total if this is the first batch
-        if (offset === 0) {
-           if (res.total) totalFiles = res.total;
-        }
-
-        for (const file of files) {
-          try {
-            const fileData = await filesApi.getFile(file.id);
-
-            // Re-encrypt file key: Master Key -> Emergency Key
-            const result = await reencryptFileKey(
-              fileData.ownerEncryptedKey,
-              fileData.ownerIV,
-              masterKey,
-              emergencyKey
-            );
-
-            await api_updateEmergencyKey(file.id, result.encryptedKey, result.iv);
-          } catch (err) {
-            console.error(`Failed to re-encrypt file ${file.id} (${file.filename})`, err);
-            // Don't crash the whole process for one bad file
-          }
-          
-          processed++;
-          setReencryptProgress({ done: processed, total: totalFiles || processed + 10 });
-        }
-        
-        offset += files.length;
-        if (files.length < BATCH_SIZE) break;
-      }
-
-      setReencryptProgress({ done: processed, total: processed }); // Finalize
-      setStep(3);
-    } catch (err) {
-      setReencryptError(err instanceof Error ? err.message : 'Failed to re-encrypt files');
-    } finally {
-      setReencrypting(false);
-    }
-  };
-
-  // Helper to update emergency key on a file
-  const api_updateEmergencyKey = async (fileId: string, emergencyEncryptedKey: string, emergencyIV: string) => {
-    const { api } = await import('@/lib/api/client');
-    await api.patch(`/files/${fileId}/emergency-key`, { emergencyEncryptedKey, emergencyIV });
-  };
-
-  // Step 4: Add contact
+  // Step 3: Add contact
   const handleAddContact = async (data: { name: string; relationship: string; email?: string; phone?: string; notes?: string }) => {
     setContactSaving(true);
     try {
       await emergencyAccessApi.addContact(data);
-      setStep(4);
+      setStep(3);
     } finally {
       setContactSaving(false);
     }
   };
+
+  if (!masterKey) {
+    return (
+      <Card className="max-w-2xl mx-auto">
+        <PasswordPrompt />
+      </Card>
+    );
+  }
 
   const progressPct = ((step + 1) / STEPS.length) * 100;
 
@@ -225,7 +150,7 @@ export function EmergencySetupWizard({ onComplete }: { onComplete: () => void })
           <h3 className="text-lg font-semibold text-fg">Create Your Unlock Phrase</h3>
           <p className="text-sm text-fg-muted">
             Choose a memorable phrase that your emergency contacts can use to access your vault.
-            Make it something meaningful but not easily guessable. You&apos;ll need to share it with them separately — it&apos;s never stored in plain text.
+            Make it something meaningful but not easily guessable. You&apos;ll need to share it with them separately. It never leaves your browser.
           </p>
           <Alert variant="warning">
             Write this phrase down and store it safely. If lost, you&apos;ll need to set up emergency access again.
@@ -255,62 +180,42 @@ export function EmergencySetupWizard({ onComplete }: { onComplete: () => void })
         </div>
       )}
 
-      {/* Step 2: Derive key */}
+      {/* Step 2: Encrypt */}
       {step === 1 && (
         <div className="space-y-4">
-          <h3 className="text-lg font-semibold text-fg">Generate Emergency Key</h3>
+          <h3 className="text-lg font-semibold text-fg">Encrypt Documents for Emergency Access</h3>
           <p className="text-sm text-fg-muted">
-            We&apos;ll derive a secure encryption key from your phrase. This key will be used to encrypt copies of your file keys for emergency access.
+            Your browser makes a new emergency key and uses it to give your contacts access to each document.
+            Your phrase protects that key and stays in your browser.{' '}
+            {!samePhrase && 'Any earlier phrase stops working.'}
           </p>
-          {deriveError && <Alert variant="error">{deriveError}</Alert>}
-          <div className="flex justify-between">
-            <Button variant="secondary" onClick={() => setStep(0)}>
-              <ChevronLeft className="h-4 w-4 mr-1" /> Back
-            </Button>
-            <Button onClick={handleDeriveKey} isLoading={deriving}>
-              Generate Key <ChevronRight className="h-4 w-4 ml-1" />
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Step 3: Re-encrypt files */}
-      {step === 2 && (
-        <div className="space-y-4">
-          <h3 className="text-lg font-semibold text-fg">Encrypt Files for Emergency Access</h3>
-          <p className="text-sm text-fg-muted">
-            Each file&apos;s encryption key will be re-encrypted with your emergency key so it can be decrypted during emergency access.
-          </p>
-          {reencrypting && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                <LoadingSpinner size="sm" />
-                <span className="text-sm text-fg-muted">
-                  Encrypting… {reencryptProgress.done} / {reencryptProgress.total}
-                </span>
-              </div>
-              <div className="w-full bg-bg-inset rounded-full h-2">
-                <div
-                  className="bg-primary-600 h-2 rounded-full transition-all"
-                  style={{ width: reencryptProgress.total ? `${(reencryptProgress.done / reencryptProgress.total) * 100}%` : '0%' }}
-                />
-              </div>
+          {encrypting && (
+            <div className="flex items-center gap-3">
+              <LoadingSpinner size="sm" />
+              <span className="text-sm text-fg-muted">Encrypting…</span>
             </div>
           )}
-          {reencryptError && <Alert variant="error">{reencryptError}</Alert>}
+          {incomplete && (
+            <Alert variant="error">
+              Your contacts will not be able to open these documents, because your own key does not open them:{' '}
+              {incomplete.skipped.join(', ')}. If your contacts can open them now, download them that way first.
+              If you still have the originals, you can upload them again.
+            </Alert>
+          )}
+          {encryptError && <Alert variant="error">{encryptError}</Alert>}
           <div className="flex justify-between">
-            <Button variant="secondary" onClick={() => setStep(1)}>
+            <Button variant="secondary" onClick={() => { setIncomplete(null); setStep(0); }} disabled={encrypting}>
               <ChevronLeft className="h-4 w-4 mr-1" /> Back
             </Button>
-            <Button onClick={handleReencryptFiles} isLoading={reencrypting}>
-              {reencryptProgress.total > 0 ? 'Retry' : 'Encrypt Files'} <ChevronRight className="h-4 w-4 ml-1" />
+            <Button onClick={handleEncrypt} isLoading={encrypting}>
+              {incomplete ? 'Continue without them' : encryptError ? 'Retry' : 'Encrypt Documents'} <ChevronRight className="h-4 w-4 ml-1" />
             </Button>
           </div>
         </div>
       )}
 
-      {/* Step 4: Add contact */}
-      {step === 3 && (
+      {/* Step 3: Add contact */}
+      {step === 2 && (
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -319,13 +224,13 @@ export function EmergencySetupWizard({ onComplete }: { onComplete: () => void })
                 Add someone you trust. You can add more contacts later from the emergency access dashboard.
               </p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setStep(4)} className="text-fg-muted hover:text-fg">
+            <Button variant="ghost" size="sm" onClick={() => setStep(3)} className="text-fg-muted hover:text-fg">
               Skip
             </Button>
           </div>
           <EmergencyContactForm
             onSubmit={handleAddContact}
-            onCancel={() => setStep(4)} // allow skip
+            onCancel={() => setStep(3)} // allow skip
             isLoading={contactSaving}
             submitLabel="Add Contact & Continue"
             cancelLabel="Skip"
@@ -333,8 +238,8 @@ export function EmergencySetupWizard({ onComplete }: { onComplete: () => void })
         </div>
       )}
 
-      {/* Step 5: Success */}
-      {step === 4 && (
+      {/* Step 4: Success */}
+      {step === 3 && (
         <div className="space-y-6">
           <div className="text-center">
             <div className="inline-flex items-center justify-center w-16 h-16 bg-ok-bg rounded-full mb-4">
@@ -342,13 +247,18 @@ export function EmergencySetupWizard({ onComplete }: { onComplete: () => void })
             </div>
             <h3 className="text-lg font-semibold text-fg">Emergency Access is Ready!</h3>
             <p className="text-sm text-fg-muted mt-1">
-              Print the instructions below and share your unlock phrase separately with your emergency contacts.
+              {samePhrase
+                ? 'This is the phrase your contacts already have. They can keep using it.'
+                : 'Print the instructions below and share your unlock phrase separately with your emergency contacts.'}
             </p>
           </div>
 
-          <Alert variant="warning">
-            Remember: share the unlock phrase verbally or in a sealed envelope — never digitally.
-          </Alert>
+          {!samePhrase && (
+            <Alert variant="warning">
+              {status?.isSetUp && 'This is a new phrase. The one your contacts have no longer works. '}
+              Remember: share the unlock phrase verbally or in a sealed envelope — never digitally.
+            </Alert>
+          )}
 
           <EmergencyInstructions ownerEmail={user?.email} />
 
@@ -358,7 +268,6 @@ export function EmergencySetupWizard({ onComplete }: { onComplete: () => void })
         </div>
       )}
 
-      {setupError && <Alert variant="error" className="mt-4">{setupError}</Alert>}
     </Card>
   );
 }

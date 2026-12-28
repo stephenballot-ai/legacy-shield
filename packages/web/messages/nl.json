@@ -97,7 +97,7 @@
     },
     "sentinelX": {
       "title": "Beveiliging Zonder Compromis",
-      "subtitle": "Aangedreven door de Sentinel-X-engine zorgt ons encryptieprotocol ervoor dat zelfs wij je gegevens niet kunnen zien. Jij hebt als enige de sleutels."
+      "subtitle": "Aangedreven door de Sentinel-X-engine zorgt ons encryptieprotocol ervoor dat zelfs wij je documenten niet kunnen openen. Jij hebt als enige de sleutels."
     },
     "proof": {
       "title": "We Kunnen Je Bestanden Niet Zien. Letterlijk.",
@@ -112,7 +112,7 @@
       "points": {
         "keys": {
           "title": "Jij Hebt de Sleutels",
-          "desc": "Je encryptiesleutel wordt afgeleid van je wachtwoord en verlaat nooit je apparaat. We slaan het niet op, we zien het niet en we kunnen het niet resetten."
+          "desc": "Je wachtwoord blijft in je browser en beschermt je encryptiesleutel. Wij bewaren die sleutel alleen versleuteld en kunnen je wachtwoord niet resetten."
         },
         "infra": {
           "title": "Soevereine Infrastructuur",
@@ -250,11 +250,11 @@
     },
     "zeroKnowledge": {
       "title": "Zero-Knowledge Gaat Verder",
-      "subtitle": "Zelfs bij een inbraak op onze servers vinden aanvallers niets anders dan versleutelde ruis.",
+      "subtitle": "Zelfs bij een inbraak op onze servers blijven je documenten versleuteld.",
       "point1": "Wij kunnen je bestanden niet lezen. Niet ‘willen niet’ — kunnen niet.",
       "point2": "Geen enkele Amerikaanse dienst raakt ooit je onversleutelde data aan.",
-      "point3": "Je encryptiesleutel verlaat nooit je browser.",
-      "point4": "Zelfs een serverinbraak levert alleen betekenisloze versleutelde data op."
+      "point3": "Je encryptiesleutel verlaat je browser alleen versleuteld met je wachtwoord.",
+      "point4": "We zien accountgegevens, bestandsnamen en bestandsgroottes, maar niet wat er in je bestanden staat."
     },
     "honesty": {
       "title": "Waar We Eerlijk Over Zijn",
@@ -271,7 +271,7 @@
       },
       "keyDerivation": {
         "label": "Sleutelafleiding",
-        "value": "Argon2id — jouw wachtwoord, jouw apparaat"
+        "value": "PBKDF2, 600.000 rondes — jouw wachtwoord, jouw apparaat"
       },
       "storage": {
         "label": "Opslag",
@@ -295,7 +295,7 @@
   "continuity": {
     "metadata": {
       "title": "Je Data Is Van Jou — LegacyShield Continuïteit & Beveiligingsbelofte",
-      "description": "Wat gebeurt er als LegacyShield stopt? Je data blijft van jou. Zero-knowledge encryptie betekent dat wij nooit je sleutels hebben."
+      "description": "Wat gebeurt er als LegacyShield stopt? Je data blijft van jou. Zero-knowledge encryptie betekent dat wij je documenten niet kunnen openen."
     },
     "hero": {
       "title": "Je Data Is Van Jou. Altijd.",
@@ -309,12 +309,12 @@
         "desc": "Als we ooit besluiten LegacyShield te sluiten, krijg je minstens 90 dagen de tijd om je data te exporteren."
       },
       "point2": {
-        "title": "Exporttool altijd beschikbaar",
-        "desc": "Download alles met één klik. Je bestanden, je contacten, je instellingen — alles."
+        "title": "Altijd te downloaden",
+        "desc": "Je kunt elk document zelf downloaden, ontsleuteld en in het oorspronkelijke formaat."
       },
       "point3": {
         "title": "Jouw sleutels, jouw bestanden",
-        "desc": "Encryptiesleutels worden afgeleid van JOUW wachtwoord — wij hebben ze nooit. Als onze servers verdwijnen, zijn je bestanden versleutelde data — maar je kunt de sleutel altijd opnieuw afleiden."
+        "desc": "Je documenten gaan open met je wachtwoord of ontgrendelzin, en die hebben wij niet. De versleutelde bestanden en sleutels staan op onze servers, dus download voor een sluiting wat je wilt bewaren."
       },
       "point4": {
         "title": "Geen vendor lock-in",
@@ -329,8 +329,8 @@
       "title": "Wat als jullie gehackt worden?",
       "intro": "Elk bedrijf is een potentieel doelwit. Dit is wat er gebeurt als iemand onze servers binnendringt.",
       "point1": {
-        "title": "Zero-knowledge = inbraak onthult alleen versleutelde data",
-        "desc": "Aanvallers vinden betekenisloze versleutelde data. Zonder jouw wachtwoord kunnen ze niets ontsleutelen."
+        "title": "Zero-knowledge: je documenten blijven versleuteld",
+        "desc": "Aanvallers zouden accountgegevens en bestandsnamen kunnen zien, maar niet wat er in je documenten staat. Daarvoor hebben ze je wachtwoord of ontgrendelzin nodig."
       },
       "point2": {
         "title": "Er bestaat nergens een hoofdsleutel",
@@ -342,7 +342,7 @@
       },
       "point4": {
         "title": "Je wachtwoord verlaat nooit je apparaat",
-        "desc": "We zien je wachtwoord nooit. Het blijft op je apparaat en wordt gebruikt om lokaal je encryptiesleutel af te leiden."
+        "desc": "Je browser maakt er een aparte inlogsleutel van, en alleen die ontvangen wij. Accounts van vóór december 2026 stappen hierop over zodra ze de volgende keer inloggen."
       }
     },
     "privacyLaws": {

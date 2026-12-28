@@ -18,6 +18,24 @@ export const loginLimiter = rateLimit({
 });
 
 /**
+ * Prelogin rate limiter: 80 per 15 minutes per IP. Looser than login, because
+ * it only returns a salt and comes before every attempt.
+ */
+export const preloginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 80,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'Too many attempts. Please try again in 15 minutes.',
+    },
+  },
+  keyGenerator: (req) => req.ip ?? 'unknown',
+});
+
+/**
  * Account registration rate limiter: 5 signups per hour per IP.
  * Prior to this, /auth/register had no limiter and was hit by a
  * gmail dot-permutation flood (~26 fake accounts in ~8 weeks).

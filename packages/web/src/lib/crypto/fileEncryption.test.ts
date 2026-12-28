@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { encryptFile, decryptFile, reencryptFileKey } from './fileEncryption';
 import crypto from 'crypto';
 

@@ -7,19 +7,23 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmergencySetupWizard } from '@/components/emergency/EmergencySetupWizard';
 import { EmergencyContactsList } from '@/components/emergency/EmergencyContactsList';
 import { EmergencyInstructions } from '@/components/emergency/EmergencyInstructions';
-import { emergencyAccessApi } from '@/lib/api/emergencyAccess';
+import { Alert } from '@/components/ui/Alert';
+import { emergencyAccessApi, type EmergencyAccessStatus } from '@/lib/api/emergencyAccess';
 import { useAuthStore } from '@/store/authStore';
+import { useCryptoStore } from '@/store/cryptoStore';
 import { EMERGENCY_CONTACT_LIMITS } from '@legacy-shield/shared';
 import { Printer, RotateCcw, Share2, Check } from 'lucide-react';
 
 export default function EmergencyAccessPage() {
-  const [status, setStatus] = useState<{ isSetUp: boolean; contactCount: number } | null>(null);
+  const [status, setStatus] = useState<EmergencyAccessStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [showSetup, setShowSetup] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [showRotateWarning, setShowRotateWarning] = useState(false);
   const [copied, setCopied] = useState(false);
   const user = useAuthStore((s) => s.user);
+  /** Unlocked, but the emergency key didn't open: new documents would be closed to contacts */
+  const emergencyKeyMissing = useCryptoStore((s) => !!s.masterKey && !s.emergencyKey);
 
   const sharePortal = async () => {
     const shareUrl = `${window.location.origin}/emergency-portal?owner=${encodeURIComponent(
@@ -54,7 +58,7 @@ export default function EmergencyAccessPage() {
       const res = await emergencyAccessApi.getStatus();
       setStatus(res);
     } catch {
-      setStatus({ isSetUp: false, contactCount: 0 });
+      setStatus({ isSetUp: false, version: null, contactCount: 0, setupAt: null });
     } finally {
       setLoading(false);
     }
@@ -90,6 +94,7 @@ export default function EmergencyAccessPage() {
           </h1>
         </header>
         <EmergencySetupWizard
+          status={status}
           onComplete={() => {
             setShowSetup(false);
             fetchStatus();
@@ -135,6 +140,20 @@ export default function EmergencyAccessPage() {
           )}
         </button>
       </header>
+
+      {(status.version === 1 || emergencyKeyMissing) && (
+        <Alert variant="warning">
+          <p>
+            <strong>Please set your unlock phrase again.</strong>{' '}
+            {status.version === 1
+              ? 'We changed how emergency access works, so that our server never receives your phrase. You can use the same phrase, and then nothing changes for your contacts. Until you do, the current phrase keeps working the old way.'
+              : 'New documents are not available to your contacts, because your emergency key could not be opened.'}
+          </p>
+          <Button size="sm" className="mt-3" onClick={() => setShowSetup(true)}>
+            Set phrase again
+          </Button>
+        </Alert>
+      )}
 
       <Card>
         <div className="flex items-start justify-between gap-[var(--s-6)]">
@@ -218,7 +237,6 @@ export default function EmergencyAccessPage() {
                 style={{ lineHeight: 'var(--lh-loose)' }}
               >
                 <li>You must share the new phrase with your heirs.</li>
-                <li>All file keys will be re-encrypted — this may take a moment.</li>
               </ul>
             </div>
             <div className="ls-modal__ft">

@@ -24,6 +24,8 @@ export const uploadFileSchema = z.object({
   emergencyIV: z.string().nullable().optional(),
   iv: z.string().min(1),
   authTag: z.string().min(1),
+  /** The account's emergencyKeyEncrypted when the browser unlocked the vault */
+  emergencyKeyRef: z.string().nullable().optional(),
 });
 
 export const updateFileSchema = z.object({
@@ -33,7 +35,6 @@ export const updateFileSchema = z.object({
   isFavorite: z.boolean().optional(),
   isEmergencyPriority: z.boolean().optional(),
   expiresAt: z.string().nullable().optional(),
-  emergencyEncryptedKey: z.string().optional(),
 }).refine((data) => Object.keys(data).length > 0, {
   message: 'At least one field must be provided',
 });

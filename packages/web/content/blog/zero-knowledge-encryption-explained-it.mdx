@@ -82,13 +82,13 @@ Dropbox è un ottimo strumento per la sincronizzazione dei file. Ma non è mai s
 
 Ecco esattamente cosa succede quando archivi un documento con LegacyShield:
 
-1. **Derivazione della chiave**: La tua password master viene trasformata in una chiave di crittografia usando Argon2id — una funzione di derivazione della chiave ad alto consumo di memoria che resiste agli attacchi brute-force
+1. **Derivazione della chiave**: La tua password viene trasformata in una chiave con PBKDF2 e 600.000 iterazioni, il che rallenta i tentativi di indovinarla. Quella chiave protegge la tua chiave di crittografia. La password resta nel tuo browser
 2. **Crittografia locale**: Il tuo file viene crittografato nel browser usando AES-256-GCM, che garantisce sia riservatezza che integrità
 3. **Upload crittografato**: Solo i dati crittografati vengono inviati ai nostri server
-4. **Archiviazione**: Conserviamo il blocco crittografato. Non vediamo mai la chiave, il file originale o nemmeno il nome del file
+4. **Archiviazione**: Conserviamo il blocco crittografato. Non vediamo mai la tua chiave o il file originale. Vediamo invece dati come il nome e la dimensione del file
 5. **Decrittazione**: Quando tu (o il tuo contatto di emergenza autorizzato) hai bisogno del file, viene scaricato e decrittato localmente nel browser
 
-In nessun momento dati non crittografati esistono sui nostri server.
+In nessun momento il tuo documento non crittografato si trova sui nostri server.
 
 ## In conclusione
 

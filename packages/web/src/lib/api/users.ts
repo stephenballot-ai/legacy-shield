@@ -1,3 +1,4 @@
+import type { OwnerSecret } from './auth';
 import { api } from './client';
 
 export interface ReferralInfo {
@@ -15,9 +16,6 @@ export interface UserProfile {
   twoFactorEnabled: boolean;
   referralCode: string;
   referralBonus: number;
-  keyDerivationSalt: string;
-  emergencyKeyEncrypted: string | null;
-  emergencyKeySalt: string | null;
   createdAt: string;
   lastLoginAt: string | null;
   foundingMember: boolean;
@@ -46,25 +44,5 @@ export const usersApi = {
   trackUpgradeIntent: () => api.post<{ success: boolean }>('/users/intent/upgrade', {}),
 };
 
-// Override delete to send body
-export async function deleteAccount(password: string, confirmation: string) {
-  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-  const { getAccessToken } = await import('./client');
-  const token = getAccessToken();
-
-  const res = await fetch(`${BASE_URL}/users/me`, {
-    method: 'DELETE',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    credentials: 'include',
-    body: JSON.stringify({ password, confirmation }),
-  });
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error?.message || 'Failed to delete account');
-  }
-  return res.json();
-}
+export const deleteAccount = (secret: OwnerSecret, confirmation: string) =>
+  api.delete<{ success: boolean }>('/users/me', { ...secret, confirmation });

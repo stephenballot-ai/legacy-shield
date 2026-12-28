@@ -190,16 +190,19 @@ packages/
 Legacy Shield implements a **zero-knowledge architecture**:
 
 1. **Client-side encryption**: All files encrypted in browser before upload
-2. **Key derivation**: Master key derived from password using PBKDF2 (100k iterations)
-3. **Per-file keys**: Each file encrypted with unique AES-256-GCM key
-4. **Dual-key system**: Files encrypted with both owner key and emergency key
-5. **No plaintext storage**: Server never sees unencrypted files or keys
-6. **2FA mandatory**: Two-factor authentication required for all users
+2. **Password stays in the browser**: PBKDF2 (600k iterations) and HKDF turn it into a login key, which is sent, and a wrapping key, which is not
+3. **Master key**: Random, stored only encrypted with the wrapping key
+4. **Per-file keys**: Each file encrypted with unique AES-256-GCM key
+5. **Dual-key system**: File keys encrypted with both the master key and the emergency key
+6. **No plaintext storage**: Server never sees unencrypted files or keys. It does see file names, types, sizes and categories
+7. **2FA**: Optional two-factor authentication
+
+Accounts from before December 2026 move to this the next time they sign in. See [Account keys](./docs/account-keys.md) for the design, migration and limits.
 
 ### Encryption Flow
 
 ```
-Password → PBKDF2 → Master Key → Encrypts file keys → AES-256-GCM → Encrypted file
+Password → PBKDF2 + HKDF → Wrapping key → Master key → Encrypts file keys → AES-256-GCM → Encrypted file
                                                                            ↓
                                                               Hetzner Object Storage (Germany)
 ```

@@ -7,9 +7,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { useCryptoStore } from '@/store/cryptoStore';
-import { deriveEmergencyKey } from '@/lib/crypto/keyDerivation';
-import { emergencyAccessApi } from '@/lib/api/emergencyAccess';
-import { setAccessToken } from '@/lib/api/client';
+import { openVaultAsContact } from '@/lib/emergency';
+import { useScriptsReady } from '@/lib/utils/useScriptsReady';
 import { ShieldAlert } from 'lucide-react';
 
 export default function EmergencyAccessPortal() {
@@ -18,6 +17,7 @@ export default function EmergencyAccessPortal() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const ready = useScriptsReady();
   const searchParams = useSearchParams();
 
   useEffect(() => {
@@ -35,19 +35,8 @@ export default function EmergencyAccessPortal() {
     setError(null);
 
     try {
-      // 1. Validate phrase with API
-      const result = await emergencyAccessApi.validateEmergencyPhrase(email.trim(), phrase);
-
-      // 2. Set access token for subsequent API calls
-      setAccessToken(result.accessToken);
-
-      // 3. Derive emergency key from phrase + salt
-      const emergencyKey = await deriveEmergencyKey(phrase, result.emergencyKeySalt);
-
-      // 4. Store emergency key
-      useCryptoStore.getState().setEmergencyKey(emergencyKey);
-
-      // 5. Redirect to vault
+      const emergencyKey = await openVaultAsContact(email.trim(), phrase);
+      useCryptoStore.getState().setKeys({ emergencyKey });
       router.push('/emergency-portal/vault');
     } catch (err) {
       if (err && typeof err === 'object' && 'status' in err) {
@@ -111,7 +100,7 @@ export default function EmergencyAccessPortal() {
                 placeholder="Enter the unlock phrase…"
               />
               {error && <Alert variant="error">{error}</Alert>}
-              <Button type="submit" isLoading={loading} className="w-full">
+              <Button type="submit" isLoading={loading} disabled={!ready} className="w-full">
                 Access Vault
               </Button>
             </form>
@@ -120,8 +109,7 @@ export default function EmergencyAccessPortal() {
           {/* Trust signals */}
           <div className="text-center space-y-2">
             <p className="text-xs text-fg-subtle">
-              Your phrase is never stored or transmitted in plain text.
-              All decryption happens locally in your browser.
+              Documents are decrypted in your browser.
             </p>
             <p className="text-xs text-fg-subtle">
               Access is read-only. Documents cannot be modified or deleted.

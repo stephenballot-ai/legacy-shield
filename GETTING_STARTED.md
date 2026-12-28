@@ -227,12 +227,12 @@ npm run docker:logs      # Same as: docker compose logs -f
 
 Legacy Shield uses **client-side encryption** (zero-knowledge):
 
-1. **User password** → PBKDF2 (100k iterations) → **Master key** (browser only)
-2. **Master key** encrypts file-specific keys
+1. **User password** → PBKDF2 (600k iterations) + HKDF → **Login key** (sent) and **wrapping key** (browser only)
+2. **Wrapping key** encrypts a random **master key**, which encrypts file-specific keys
 3. **File keys** encrypt actual files using AES-256-GCM
-4. **Server never sees**: passwords, master key, file keys, or plaintext files
+4. **Server never sees**: passwords, unencrypted keys, or plaintext files. It does see file names, types and sizes
 
-Read more in `architecture-spec.md` section 4.
+Read more in `docs/account-keys.md`.
 
 ## 🛠️ Troubleshooting
 

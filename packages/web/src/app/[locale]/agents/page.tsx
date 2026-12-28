@@ -56,7 +56,7 @@ export default function AgentsPage() {
         <div className="grid md:grid-cols-3 gap-6">
           {[
             { icon: Database, title: 'Persistent Memory', desc: 'Store context, credentials, and state that survives restarts.' },
-            { icon: Shield, title: 'Zero-Knowledge', desc: 'AES-256-GCM encryption. We never see your data. Ever.' },
+            { icon: Shield, title: 'Zero-Knowledge', desc: 'AES-256-GCM. Your agent encrypts files before uploading them, so we can’t read them.' },
             { icon: Key, title: 'One API Call to Start', desc: 'Self-signup, get an API key, connect via MCP. Under 60 seconds.' },
           ].map(({ icon: Icon, title, desc }) => (
             <div key={title} className="bg-white rounded-xl p-6 border border-line">

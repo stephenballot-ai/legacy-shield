@@ -1,19 +1,21 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger';
 import rateLimit from 'express-rate-limit';
-import { authenticate, requireOwner } from '../middleware/auth';
+import { preloginLimiter } from '../middleware/rateLimit';
+import { authenticate, noStore, requireHumanOwner } from '../middleware/auth';
+import { PAGE_OUT_OF_DATE, emergencyVersion } from '../services/accountKeys';
 import { validate } from '../middleware/validation';
 import {
   setupEmergencyAccessSchema,
+  emergencyPreloginSchema,
   validateEmergencyPhraseSchema,
-  rotateEmergencyKeySchema,
   createContactSchema,
   updateContactSchema,
 } from './emergencyAccess.validation';
 import {
   setupEmergencyAccess,
+  emergencyPrelogin,
   validateEmergencyPhrase,
-  rotateEmergencyKey,
   addEmergencyContact,
   listEmergencyContacts,
   updateEmergencyContact,
@@ -21,6 +23,7 @@ import {
 } from '../services/emergencyAccess';
 
 const router = Router();
+router.use(noStore);
 
 // Rate limiter for emergency phrase validation: 3 attempts per 15 minutes per IP
 const emergencyValidateLimiter = rateLimit({
@@ -40,13 +43,15 @@ const emergencyValidateLimiter = rateLimit({
 // ============================================================================
 // GET /emergency-access/status — Check if emergency access is set up
 // ============================================================================
-router.get('/status', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.get('/status', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const user = await (await import('../lib/prisma')).prisma.user.findUnique({
       where: { id: req.user!.userId },
       select: {
         emergencyPhraseHash: true,
         emergencyKeyEncrypted: true,
+        emergencyLoginKeyHash: true,
+        emergencyKeySalt: true,
         updatedAt: true,
         _count: { select: { emergencyContacts: true } },
       },
@@ -57,10 +62,14 @@ router.get('/status', authenticate, requireOwner, async (req: Request, res: Resp
       return;
     }
 
+    const version = emergencyVersion(user);
     res.json({
-      isSetUp: !!(user.emergencyPhraseHash && user.emergencyKeyEncrypted),
+      isSetUp: version !== null,
+      version,
       contactCount: user._count.emergencyContacts,
-      setupAt: user.emergencyPhraseHash ? user.updatedAt.toISOString() : null,
+      setupAt: version ? user.updatedAt.toISOString() : null,
+      // Lets the owner check that a phrase is the one their contacts already have
+      ...(version === 1 ? { emergencyKeySalt: user.emergencyKeySalt } : {}),
     });
   } catch (err) {
     logger.error('Failed to get emergency access status:', err);
@@ -73,7 +82,13 @@ router.get('/status', authenticate, requireOwner, async (req: Request, res: Resp
 // ============================================================================
 // POST /emergency-access/setup — Owner sets up emergency access
 // ============================================================================
-router.post('/setup', authenticate, requireOwner, validate(setupEmergencyAccessSchema), async (req: Request, res: Response) => {
+router.post('/setup', authenticate, requireHumanOwner, async (req: Request, res: Response, next: NextFunction) => {
+  if (req.body?.emergencyPhrase !== undefined) {
+    res.status(400).json(PAGE_OUT_OF_DATE);
+    return;
+  }
+  next();
+}, validate(setupEmergencyAccessSchema), async (req: Request, res: Response) => {
   try {
     const user = await (await import('../lib/prisma')).prisma.user.findUnique({
       where: { id: req.user!.userId },
@@ -90,12 +105,18 @@ router.post('/setup', authenticate, requireOwner, validate(setupEmergencyAccessS
       return;
     }
 
-    const result = await setupEmergencyAccess(
+    const saved = await setupEmergencyAccess(
       req.user!.userId,
       req.body,
       { ipAddress: req.ip, userAgent: req.headers['user-agent'] }
     );
-    res.json(result);
+    if (!saved) {
+      res.status(409).json({
+        error: { code: 'DOCUMENTS_CHANGED', message: 'Your documents changed while we were working. Please try again.' },
+      });
+      return;
+    }
+    res.json({ success: true });
   } catch (err) {
     logger.error('Emergency access setup failed:', err);
     res.status(500).json({
@@ -105,13 +126,32 @@ router.post('/setup', authenticate, requireOwner, validate(setupEmergencyAccessS
 });
 
 // ============================================================================
-// POST /emergency-access/validate — PUBLIC: Validate emergency phrase
+// POST /emergency-access/prelogin — PUBLIC: What the browser needs to derive its login key
+// ============================================================================
+router.post('/prelogin', preloginLimiter, validate(emergencyPreloginSchema), async (req: Request, res: Response) => {
+  try {
+    res.json(await emergencyPrelogin((req.body as { ownerEmail: string }).ownerEmail));
+  } catch (err) {
+    logger.error('Emergency prelogin failed:', err);
+    res.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Emergency access validation failed' },
+    });
+  }
+});
+
+// ============================================================================
+// POST /emergency-access/validate — PUBLIC: Sign in with the unlock phrase
 // ============================================================================
 router.post('/validate', emergencyValidateLimiter, validate(validateEmergencyPhraseSchema), async (req: Request, res: Response) => {
   try {
-    const { ownerEmail, emergencyPhrase } = req.body as { ownerEmail: string; emergencyPhrase: string };
+    const { ownerEmail, ...secret } = req.body as { ownerEmail: string; loginKey?: string; emergencyPhrase?: string };
 
-    const result = await validateEmergencyPhrase(ownerEmail, emergencyPhrase, req);
+    const result = await validateEmergencyPhrase(ownerEmail, secret, req);
+
+    if (result === 'PAGE_OUT_OF_DATE') {
+      res.status(400).json(PAGE_OUT_OF_DATE);
+      return;
+    }
 
     if (!result) {
       res.status(401).json({
@@ -120,12 +160,7 @@ router.post('/validate', emergencyValidateLimiter, validate(validateEmergencyPhr
       return;
     }
 
-    res.json({
-      accessToken: result.accessToken,
-      userId: result.userId,
-      emergencyKeyEncrypted: result.emergencyKeyEncrypted,
-      emergencyKeySalt: result.emergencyKeySalt,
-    });
+    res.json(result);
   } catch (err) {
     logger.error('Emergency access validation failed:', err);
     res.status(500).json({
@@ -135,28 +170,9 @@ router.post('/validate', emergencyValidateLimiter, validate(validateEmergencyPhr
 });
 
 // ============================================================================
-// POST /emergency-access/rotate-key — Owner rotates emergency key
-// ============================================================================
-router.post('/rotate-key', authenticate, requireOwner, validate(rotateEmergencyKeySchema), async (req: Request, res: Response) => {
-  try {
-    const result = await rotateEmergencyKey(
-      req.user!.userId,
-      req.body,
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] }
-    );
-    res.json(result);
-  } catch (err) {
-    logger.error('Emergency key rotation failed:', err);
-    res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: 'Emergency key rotation failed' },
-    });
-  }
-});
-
-// ============================================================================
 // GET /emergency-access/contacts — List contacts
 // ============================================================================
-router.get('/contacts', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.get('/contacts', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const contacts = await listEmergencyContacts(req.user!.userId);
     res.json({ contacts });
@@ -171,7 +187,7 @@ router.get('/contacts', authenticate, requireOwner, async (req: Request, res: Re
 // ============================================================================
 // POST /emergency-access/contacts — Add contact
 // ============================================================================
-router.post('/contacts', authenticate, requireOwner, validate(createContactSchema), async (req: Request, res: Response) => {
+router.post('/contacts', authenticate, requireHumanOwner, validate(createContactSchema), async (req: Request, res: Response) => {
   try {
     const user = await (await import('../lib/prisma')).prisma.user.findUnique({
       where: { id: req.user!.userId },
@@ -214,7 +230,7 @@ router.post('/contacts', authenticate, requireOwner, validate(createContactSchem
 // ============================================================================
 // PATCH /emergency-access/contacts/:id — Update contact
 // ============================================================================
-router.patch('/contacts/:id', authenticate, requireOwner, validate(updateContactSchema), async (req: Request, res: Response) => {
+router.patch('/contacts/:id', authenticate, requireHumanOwner, validate(updateContactSchema), async (req: Request, res: Response) => {
   try {
     const result = await updateEmergencyContact(
       req.params.id,
@@ -242,7 +258,7 @@ router.patch('/contacts/:id', authenticate, requireOwner, validate(updateContact
 // ============================================================================
 // DELETE /emergency-access/contacts/:id — Delete contact
 // ============================================================================
-router.delete('/contacts/:id', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.delete('/contacts/:id', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const result = await deleteEmergencyContact(
       req.params.id,

@@ -146,3 +146,28 @@ export function requireOwner(
   }
   next();
 }
+
+/**
+ * Only the owner, signed in themselves. Agents may work with documents, but not
+ * with anything that decides how the account or vault is opened.
+ * Must be used after authenticate().
+ */
+export function requireHumanOwner(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  if (req.user?.sessionType !== 'OWNER') {
+    res.status(403).json({
+      error: { code: 'FORBIDDEN', message: 'Only the account owner can do this' },
+    });
+    return;
+  }
+  next();
+}
+
+/** For responses with tokens, salts or encrypted keys. */
+export function noStore(_req: Request, res: Response, next: NextFunction): void {
+  res.set('Cache-Control', 'no-store');
+  next();
+}

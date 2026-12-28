@@ -173,6 +173,20 @@ export function base64ToArrayBuffer(base64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
+/** Check whether a key opens a file key. */
+export async function canOpenFileKey(encryptedFileKey: string, keyIV: string, key: CryptoKey): Promise<boolean> {
+  try {
+    await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: base64ToArrayBuffer(keyIV) },
+      key,
+      base64ToArrayBuffer(encryptedFileKey)
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Re-encrypt a file key with a new key (e.g. for emergency access or password change)
  */

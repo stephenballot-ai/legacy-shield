@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { logger } from '../utils/logger';
-import { authenticate, requireOwner } from '../middleware/auth';
+import { authenticate, noStore, requireHumanOwner, requireOwner } from '../middleware/auth';
+import { PAGE_OUT_OF_DATE, emergencyVersion } from '../services/accountKeys';
 import { validate } from '../middleware/validation';
 import { uploadFileSchema, updateFileSchema, listFilesQuerySchema } from './files.validation';
 import { FILE_SIZE_LIMITS } from '@legacy-shield/shared';
@@ -10,6 +11,8 @@ import {
   getFile,
   updateFile,
   deleteFile,
+  listFileKeys,
+  StaleKeysError,
   TierLimitError,
 } from '../services/file';
 import { uploadObjectStream, downloadObjectStream, getStorageKey } from '../lib/s3';
@@ -64,6 +67,7 @@ router.post('/upload', requireOwner, validate(uploadFileSchema), async (req: Req
       userId: req.user!.userId,
       tier: req.user!.tier,
       ...req.body,
+      sessionType: req.user!.sessionType,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
     });
@@ -81,6 +85,19 @@ router.post('/upload', requireOwner, validate(uploadFileSchema), async (req: Req
       res.status(403).json({
         error: { code: err.code, message: err.message },
       });
+      return;
+    }
+    if (err instanceof StaleKeysError) {
+      if (err.code === 'PAGE_OUT_OF_DATE') {
+        res.status(400).json(PAGE_OUT_OF_DATE);
+      } else {
+        res.status(409).json({
+          error: {
+            code: err.code,
+            message: 'Emergency access was changed on another tab or device. Reload this page, unlock your vault and upload again.',
+          },
+        });
+      }
       return;
     }
     logger.error('File upload failed:', err);
@@ -190,6 +207,20 @@ function describeStorageError(err: unknown): string {
 }
 
 // ============================================================================
+// GET /files/keys — The encrypted key of every document, for setting up emergency access
+// ============================================================================
+router.get('/keys', requireHumanOwner, noStore, async (req: Request, res: Response) => {
+  try {
+    res.json({ files: await listFileKeys(req.user!.userId) });
+  } catch (err) {
+    logger.error('Failed to list file keys:', err);
+    res.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to list file keys' },
+    });
+  }
+});
+
+// ============================================================================
 // GET /files/:id — Get file details + download URL (OWNER + EMERGENCY_CONTACT)
 // ============================================================================
 router.get('/:id', async (req: Request, res: Response) => {
@@ -249,9 +280,9 @@ router.patch('/:id', requireOwner, validate(updateFileSchema), async (req: Reque
 });
 
 // ============================================================================
-// PATCH /files/:id/emergency-key — Update file's emergency-encrypted key (OWNER only)
+// PATCH /files/:id/emergency-key — Only for pages from before version 2, halfway through a setup
 // ============================================================================
-router.patch('/:id/emergency-key', requireOwner, async (req: Request, res: Response) => {
+router.patch('/:id/emergency-key', requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const { emergencyEncryptedKey, emergencyIV } = req.body as { emergencyEncryptedKey: string; emergencyIV: string };
     if (!emergencyEncryptedKey || !emergencyIV) {
@@ -262,6 +293,12 @@ router.patch('/:id/emergency-key', requireOwner, async (req: Request, res: Respo
     }
 
     const { prisma } = await import('../lib/prisma');
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.userId } });
+    if (emergencyVersion(user) === 2) {
+      res.status(400).json(PAGE_OUT_OF_DATE);
+      return;
+    }
+
     const file = await prisma.file.findFirst({
       where: { id: req.params.id, userId: req.user!.userId, deletedAt: null },
     });
