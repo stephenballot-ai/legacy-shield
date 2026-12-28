@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { useCryptoStore } from '@/store/cryptoStore';
 import { openVaultAsContact } from '@/lib/emergency';
+import { useScriptsReady } from '@/lib/utils/useScriptsReady';
 import { ShieldAlert } from 'lucide-react';
 
 export default function EmergencyAccessPortal() {
@@ -16,6 +17,7 @@ export default function EmergencyAccessPortal() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const ready = useScriptsReady();
   const searchParams = useSearchParams();
 
   useEffect(() => {
@@ -98,7 +100,7 @@ export default function EmergencyAccessPortal() {
                 placeholder="Enter the unlock phrase…"
               />
               {error && <Alert variant="error">{error}</Alert>}
-              <Button type="submit" isLoading={loading} className="w-full">
+              <Button type="submit" isLoading={loading} disabled={!ready} className="w-full">
                 Access Vault
               </Button>
             </form>

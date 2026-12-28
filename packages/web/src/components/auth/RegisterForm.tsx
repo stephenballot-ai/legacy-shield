@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { PasswordStrengthIndicator } from '@/components/ui/PasswordStrengthIndicator';
+import { useScriptsReady } from '@/lib/utils/useScriptsReady';
 import { useAuthStore } from '@/store/authStore';
 import { ApiError } from '@/lib/api/client';
 import { passwordSchema } from '@/lib/utils/password';
@@ -32,6 +33,7 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
   const [error, setError] = useState('');
   const registerUser = useAuthStore((s) => s.register);
   const isLoading = useAuthStore((s) => s.isLoading);
+  const ready = useScriptsReady();
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -101,7 +103,7 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
         {...register('confirmPassword')}
       />
 
-      <Button type="submit" isLoading={isLoading} className="w-full">
+      <Button type="submit" isLoading={isLoading} disabled={!ready} className="w-full">
         Create account
       </Button>
     </form>

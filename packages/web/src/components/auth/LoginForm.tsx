@@ -8,6 +8,7 @@ import { Mail, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
+import { useScriptsReady } from '@/lib/utils/useScriptsReady';
 import { useAuthStore } from '@/store/authStore';
 import { NothingOpensError, WrongPasswordError } from '@/lib/account';
 import { ApiError } from '@/lib/api/client';
@@ -30,6 +31,7 @@ export function LoginForm({ onTwoFactor, onSuccess }: LoginFormProps) {
   const [error, setError] = useState('');
   const login = useAuthStore((s) => s.login);
   const isLoading = useAuthStore((s) => s.isLoading);
+  const ready = useScriptsReady();
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -83,7 +85,7 @@ export function LoginForm({ onTwoFactor, onSuccess }: LoginFormProps) {
         {...register('password')}
       />
 
-      <Button type="submit" isLoading={isLoading} className="w-full">
+      <Button type="submit" isLoading={isLoading} disabled={!ready} className="w-full">
         {t('submit')}
       </Button>
     </form>
