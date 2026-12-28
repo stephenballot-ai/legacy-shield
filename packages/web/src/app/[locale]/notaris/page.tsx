@@ -5,10 +5,11 @@ import { NotaryFinder } from './NotaryFinder';
 import { notaries } from '@/data/notaries';
 
 interface Props {
-  params: { locale: string };
+  params: Promise<{ locale: string }>;
 }
 
-export async function generateMetadata({ params: { locale } }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale } = await params;
   const titles: Record<string, string> = {
     nl: 'Notaris Zoeken — Vind een Notaris bij jou in de buurt | LegacyShield',
     en: 'Find a Notary — Find a Notary Near You | LegacyShield',
@@ -34,8 +35,8 @@ export async function generateMetadata({ params: { locale } }: Props): Promise<M
   };
 }
 
-export default function NotarisPage({ params }: Props) {
-  const { locale } = params;
+export default async function NotarisPage({ params }: Props) {
+  const { locale } = await params;
 
   const jsonLd = {
     '@context': 'https://schema.org',

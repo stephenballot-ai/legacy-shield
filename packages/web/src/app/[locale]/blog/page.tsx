@@ -3,11 +3,8 @@ import { Link } from '@/i18n/routing';
 import { getAllPosts } from '@/lib/blog';
 import { Logo } from '@/components/ui/Logo';
 
-export async function generateMetadata({
-  params: { locale },
-}: {
-  params: { locale: string };
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params;
   const titles: Record<string, string> = {
     en: 'Notes — LegacyShield',
     nl: 'Notities — LegacyShield',
@@ -33,7 +30,8 @@ export async function generateMetadata({
   };
 }
 
-export default function BlogListingPage({ params: { locale } }: { params: { locale: string } }) {
+export default async function BlogListingPage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
   const posts = getAllPosts(locale);
 
   return (

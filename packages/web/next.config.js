@@ -6,12 +6,9 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 const nextConfig = {
   output: 'standalone',
   reactStrictMode: true,
-  swcMinify: true,
 
-  // Enable experimental features if needed
-  experimental: {
-    // serverActions: true,
-  },
+  // We don't use next/image. This also turns off its public resize endpoint.
+  images: { unoptimized: true },
 
   // Environment variables exposed to the client
   env: {
@@ -56,20 +53,6 @@ const nextConfig = {
         ]
       }
     ]
-  },
-
-  // Webpack configuration
-  webpack: (config, { isServer }) => {
-    // Fixes npm packages that depend on `fs` module
-    if (!isServer) {
-      config.resolve.fallback = {
-        ...config.resolve.fallback,
-        fs: false,
-        net: false,
-        tls: false,
-      };
-    }
-    return config;
   },
 }
 

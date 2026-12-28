@@ -7,8 +7,7 @@ import { MetaPixel } from '@/components/MetaPixel';
 import './globals.css';
 
 // Fonts: loaded via <link> in <head> below.
-// Geist isn't available in next/font/google on Next 14.1, so we keep all three on
-// Google Fonts CDN (matches the design system handover HTML).
+// All three come from the Google Fonts CDN (matches the design system handover HTML).
 const FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&family=Geist:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap';
 
@@ -16,7 +15,8 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export async function generateMetadata({ params: { locale } }: { params: { locale: string } }) {
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'metadata' });
   
   return {
@@ -52,11 +52,12 @@ export async function generateMetadata({ params: { locale } }: { params: { local
 
 export default async function LocaleLayout({
   children,
-  params: { locale }
+  params
 }: {
   children: React.ReactNode;
-  params: { locale: string };
+  params: Promise<{ locale: string }>;
 }) {
+  const { locale } = await params;
   if (!routing.locales.includes(locale as (typeof routing.locales)[number])) {
     notFound();
   }
