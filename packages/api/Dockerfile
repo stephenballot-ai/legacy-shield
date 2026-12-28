@@ -1,4 +1,4 @@
-FROM node:20-slim AS builder
+FROM node:24-bookworm-slim AS builder
 RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
@@ -11,7 +11,7 @@ RUN npm run build --workspace=@legacy-shield/shared
 RUN cd packages/api && npx prisma generate
 RUN npm run build --workspace=@legacy-shield/api
 
-FROM node:20-slim
+FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/node_modules ./node_modules
