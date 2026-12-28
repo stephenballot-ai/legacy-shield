@@ -32,6 +32,19 @@ jobs:
             set -o pipefail
             cd /opt/legacyshield/app
             git fetch origin main && git reset --hard origin/main || exit 1
+
+            # Every build leaves its previous images behind, and MinIO refuses to save
+            # documents once the disk is almost full. Remove what no tag or container
+            # uses. BitAtlas is on this server too: only take images with our packages/shared.
+            disk() { df -h / | awk 'NR==2 {print $4 " free, " $5 " used"}'; }
+            echo "Disk: $(disk)"
+            for image in $(docker images --quiet --filter dangling=true | sort -u); do
+              if [ -n "$(docker history --no-trunc --format '{{.CreatedBy}}' "$image" | grep 'packages/shared')" ]; then
+                docker rmi "$image" > /dev/null
+              fi
+            done
+            echo "Disk without old LegacyShield images: $(disk)"
+
             npm ci --workspace=@legacy-shield/web --workspace=@legacy-shield/api --workspace=@legacy-shield/shared || exit 1
 
             # API & DB
