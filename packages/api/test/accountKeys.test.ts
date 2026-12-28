@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import express from 'express';
 import speakeasy from 'speakeasy';
 import request from 'supertest';
-import { clearTables, prisma } from './fakePrisma';
+import { clearTables, locks, prisma } from './fakePrisma';
 
 process.env.JWT_SECRET = 'test-secret';
 
@@ -230,6 +230,16 @@ describe('password change', () => {
     await post('/auth/login', { email: EMAIL, loginKey: winner.loginKey }).expect(200);
   });
 
+  it('refuses a very long version 1 password that the browser did not confirm', async () => {
+    const long = 'a'.repeat(72);
+    await legacyUser({}, long);
+    const token = await signIn({ password: long });
+    const res = await post('/auth/password/change', { password: `${long}typo`, keys: newKeys() }, token).expect(400);
+    expect(res.body.error.code).toBe('KEY_NOT_CONFIRMED');
+    expect(user().authVersion).toBe(1);
+    await post('/auth/password/change', { password: long, keyConfirmed: true, keys: newKeys() }, token).expect(200);
+  });
+
   it('refuses a page that still sends the passwords', async () => {
     const { token } = await register();
     const res = await post('/auth/password/change', { currentPassword: 'a', newPassword: 'b' }, token).expect(400);
@@ -300,6 +310,7 @@ describe('emergency access', () => {
 
     await post('/emergency-access/setup', { ...setup, skippedFileIds: [b.id] }, token).expect(200);
     expect(prisma.file.rows.map((f) => f.emergencyEncryptedKey)).toEqual([setup.fileKeys[0].emergencyEncryptedKey, null]);
+    expect(locks).toEqual([user().id, user().id]); // One for each request
 
     await post('/emergency-access/validate', { ownerEmail: EMAIL, loginKey: hex() }).expect(401);
     const opened = await post('/emergency-access/validate', { ownerEmail: EMAIL, loginKey: setup.keys.loginKey }).expect(200);
@@ -388,6 +399,7 @@ describe('upload', () => {
   it('refuses a tab that does not have the current emergency key', async () => {
     const { token } = await register();
     await post('/files/upload', { ...file, emergencyKeyRef: null }, token).expect(201);
+    expect(locks).toEqual([user().id]);
     user().emergencyKeyEncrypted = 'current';
     for (const emergencyKeyRef of [null, 'previous']) {
       expect((await post('/files/upload', { ...file, emergencyKeyRef }, token).expect(409)).body.error.code).toBe('KEYS_CHANGED');

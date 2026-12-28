@@ -80,7 +80,15 @@ const tables = {
   auditLog: table('auditLog'), managedAgent: table('managedAgent'), emergencyContact: table('emergencyContact'),
 };
 
-const transaction = { ...tables, $queryRaw: async () => [] };
+/** The row locks that transactions asked for. This fake runs them one at a time anyway. */
+export const locks: string[] = [];
+const transaction = {
+  ...tables,
+  $queryRaw: async (sql: TemplateStringsArray, id: string) => {
+    if (sql.join('?').includes('FOR NO KEY UPDATE')) locks.push(id);
+    return [];
+  },
+};
 let queue: Promise<unknown> = Promise.resolve();
 
 export const prisma = {
@@ -102,4 +110,7 @@ export const prisma = {
   },
 };
 
-export const clearTables = () => Object.values(tables).forEach(({ rows }) => rows.splice(0));
+export const clearTables = () => {
+  Object.values(tables).forEach(({ rows }) => rows.splice(0));
+  locks.splice(0);
+};

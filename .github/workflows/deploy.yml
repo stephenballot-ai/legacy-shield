@@ -74,7 +74,7 @@ jobs:
 
             restore_previous() {
               # Error lines only, without emails and IP addresses: this log is public.
-              docker logs --tail 300 legacyshield-api-1 2>&1 | grep -aiE 'error|missing|refusing' | tail -15 \
+              docker logs --tail 300 legacyshield-api-1 2>&1 | grep -av '"ip"' | grep -aiE 'error|missing|refusing' | tail -15 \
                 | sed -E 's/[^ "]+@[^ "]+/<email>/g; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g' | cut -c1-300
               echo "Going back to the previous API version…"
               docker tag legacyshield-api:previous legacyshield-api:latest
@@ -130,8 +130,33 @@ jobs:
             # and sitemap come up empty.
             cp -r content .next/standalone/packages/web/content
 
-            # Restart with PM2
-            cd .next/standalone/packages/web
-            PORT=3000 pm2 delete legacyshield-web 2>/dev/null || true
-            PORT=3000 pm2 start server.js --name legacyshield-web
+            # Run the site from a copy. The build above clears .next, so a site that
+            # runs from there stops working until the build is done.
+            RELEASE=/opt/legacyshield/app/.web-release
+            start_web() {
+              pm2 delete legacyshield-web 2>/dev/null || true
+              (cd "$RELEASE/packages/web" && PORT=3000 pm2 start server.js --name legacyshield-web) || return 1
+              for i in $(seq 1 15); do
+                curl -fsS --max-time 5 -o /dev/null https://legacyshield.eu/login && return 0
+                sleep 2
+              done
+              return 1
+            }
+
+            rm -rf "${RELEASE:?}.new" "${RELEASE:?}.old"
+            cp -a .next/standalone "$RELEASE.new" || exit 1
+            if [ -d "$RELEASE" ]; then mv "$RELEASE" "$RELEASE.old" || exit 1; fi
+            mv "$RELEASE.new" "$RELEASE" || exit 1
+
+            if ! start_web; then
+              echo "✗ The new site does not answer"
+              if [ -d "$RELEASE.old" ]; then
+                echo "Going back to the previous site…"
+                rm -rf "${RELEASE:?}" && mv "$RELEASE.old" "$RELEASE" && start_web
+              fi
+              pm2 save
+              exit 1
+            fi
+            echo "✓ Site is up"
+            rm -rf "${RELEASE:?}.old"
             pm2 save

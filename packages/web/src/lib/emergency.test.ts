@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { isSameKey, sealEmergencyKey } from './account';
 import { emergencyAccessApi } from './api/emergencyAccess';
+import { setExpectedUser } from './api/client';
 import { filesApi } from './api/files';
 import { decryptFile, encryptFile } from './crypto/fileEncryption';
 import { deriveLegacyKey, importAesKey, randomKey } from './crypto/protectedKey';
@@ -10,6 +11,8 @@ jest.mock('./api/emergencyAccess', () => ({
   emergencyAccessApi: { prelogin: jest.fn(), signIn: jest.fn(), signInLegacy: jest.fn(), setupEmergencyAccess: jest.fn() },
 }));
 jest.mock('./api/files', () => ({ filesApi: { listFileKeys: jest.fn() } }));
+
+jest.mock('./api/client', () => ({ ...jest.requireActual('./api/client'), setExpectedUser: jest.fn() }));
 
 const api = jest.mocked(emergencyAccessApi);
 const EMAIL = 'owner@example.com';
@@ -51,6 +54,7 @@ describe('prepareEmergencyAccess', () => {
     const emergencyKey = await openVaultAsContact(EMAIL, ` ${PHRASE}  `);
 
     expect(api.signIn).toHaveBeenCalledWith(EMAIL, sent.keys.loginKey);
+    expect(setExpectedUser).toHaveBeenCalledWith('1');
     const [{ emergencyEncryptedKey, emergencyIV }] = sent.fileKeys;
     expect(
       await read(decryptFile(document.encryptedBlob, emergencyEncryptedKey, emergencyIV, document.iv, document.authTag, emergencyKey))

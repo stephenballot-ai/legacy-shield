@@ -86,6 +86,14 @@ cd /opt/legacyshield && docker compose --env-file .env.prod -f docker-compose.pr
   run --rm --no-deps api npx prisma migrate resolve --rolled-back <migration name>
 ```
 
+## Support: "does not open any of your documents"
+
+Someone with a password of 72 bytes or more gets this message when no document opens with it. Usually the end is mistyped. If they are sure it is right, their only documents are ones that no password opens: uploaded after a typo in the old unlock prompt, or stored by an agent with its own key. Check who is asking first. Then mark those documents as deleted, and the owner can sign in again:
+
+```sql
+UPDATE "File" SET "deletedAt" = now() WHERE "id" IN ('<document id>') AND "deletedAt" IS NULL;
+```
+
 ## Cleanup
 
 Once a rollback is no longer needed, delete the old values of upgraded accounts:

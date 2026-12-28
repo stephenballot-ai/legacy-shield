@@ -125,11 +125,10 @@ async function openLegacyVault(
     if (isApiError(err, 'INVALID_CREDENTIALS')) throw new WrongPasswordError();
     // Another tab or device was faster: use its keys.
     if (isApiError(err, 'ALREADY_UPGRADED')) return openVault(password, await authApi.getKeys());
-    if (isApiError(err, 'KEY_NOT_CONFIRMED')) {
-      if (opens && !opens.empty && !opens.some) throw new NothingOpensError();
-      return keys; // Stays on version 1
-    }
-    if (!passwordChecked) throw err;
+    const notConfirmed = isApiError(err, 'KEY_NOT_CONFIRMED');
+    if (!notConfirmed && !passwordChecked) throw err;
+    if (opens && !opens.empty && !opens.some) throw new NothingOpensError();
+    if (notConfirmed) return keys; // Stays on version 1
     // Signing in still works the old way. Try again next time.
     console.error('Account upgrade failed', err);
   }

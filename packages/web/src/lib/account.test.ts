@@ -4,7 +4,7 @@ import {
   type SignedIn,
 } from './account';
 import { authApi, type SessionResponse, type UnlockData } from './api/auth';
-import { ApiError } from './api/client';
+import { ApiError, setExpectedUser } from './api/client';
 import { filesApi } from './api/files';
 import { deleteAccount as deleteAccountRequest } from './api/users';
 import { encryptFile } from './crypto/fileEncryption';
@@ -18,6 +18,8 @@ jest.mock('./api/auth', () => ({
 }));
 jest.mock('./api/files', () => ({ filesApi: { listFileKeys: jest.fn() } }));
 jest.mock('./api/users', () => ({ deleteAccount: jest.fn() }));
+
+jest.mock('./api/client', () => ({ ...jest.requireActual('./api/client'), setExpectedUser: jest.fn() }));
 
 const api = jest.mocked(authApi);
 const EMAIL = 'someone@example.com';
@@ -58,6 +60,7 @@ describe('signIn', () => {
     const sent = JSON.stringify([api.prelogin.mock.calls, api.login.mock.calls]);
     expect(sent).toContain(keys.loginKey);
     expect(sent).not.toContain(PASSWORD);
+    expect(setExpectedUser).toHaveBeenCalledWith('1');
   });
 
   it('upgrades a version 1 account and keeps its master and emergency keys', async () => {
@@ -125,6 +128,12 @@ describe('signIn', () => {
       await expect(signInWith(typo, [LONG])).rejects.toThrow(NothingOpensError);
       expect(api.logout).toHaveBeenCalled();
       expect(api.upgrade.mock.calls.every(([data]) => !data.keyConfirmed)).toBe(true);
+    });
+
+    it('refuses a mistyped end also when the upgrade request gets lost', async () => {
+      jest.mocked(filesApi.listFileKeys).mockResolvedValue({ files: [await documentMadeWith(LONG)] });
+      api.upgrade.mockRejectedValue(new Error('offline'));
+      await expect(signIn(EMAIL, typo)).rejects.toThrow(NothingOpensError);
     });
 
     it('does not upgrade to a typo that was used for a document before', async () => {
