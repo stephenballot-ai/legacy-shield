@@ -145,6 +145,17 @@ jobs:
 
             rm -rf "${RELEASE:?}.new" "${RELEASE:?}.old"
             cp -a .next/standalone "$RELEASE.new" || exit 1
+
+            # Requests from the notary page are saved in data/. Keep that outside the
+            # release, because the release is replaced on every deploy.
+            DATA=/opt/legacyshield/app/.web-data
+            mkdir -p "$DATA" || exit 1
+            old_requests="$RELEASE/packages/web/data/notary-referrals.jsonl"
+            if [ -f "$old_requests" ] && [ ! -L "$RELEASE/packages/web/data" ]; then
+              cat "$old_requests" >> "$DATA/notary-referrals.jsonl" || exit 1
+            fi
+            ln -s "$DATA" "$RELEASE.new/packages/web/data" || exit 1
+
             if [ -d "$RELEASE" ]; then mv "$RELEASE" "$RELEASE.old" || exit 1; fi
             mv "$RELEASE.new" "$RELEASE" || exit 1
 

@@ -78,7 +78,7 @@ ALL INFRASTRUCTURE: 🇪🇺 European Union Only
 ### 2.1 Frontend
 
 **Framework & Libraries:**
-- **Next.js 14+** (App Router) - React framework with SSR/SSG
+- **Next.js 16** (App Router) - React framework with SSR/SSG
 - **TypeScript** - Type safety
 - **TailwindCSS** - Styling
 - **React Query (TanStack Query)** - Server state management

@@ -3,7 +3,7 @@
 import { Link } from '@/i18n/routing';
 import { useMemo } from 'react';
 import { getCurrency } from '@/lib/utils/currency';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAuthStore } from '@/store/authStore';
 import { Logo } from '@/components/ui/Logo';
 
@@ -993,10 +993,11 @@ function FooterLink({ href, children }: { href: any; children: React.ReactNode }
   );
 }
 
-export default function HomePage({ params }: { params: { locale: string } }) {
+export default function HomePage() {
+  const locale = useLocale();
   return (
     <main className="bg-bg text-fg">
-      <JsonLd locale={params.locale} />
+      <JsonLd locale={locale} />
       <TopBar />
       <Hero />
       <WhatIfSection />
@@ -1005,9 +1006,9 @@ export default function HomePage({ params }: { params: { locale: string } }) {
       <HowItWorksSection />
       <SentinelXSection />
       <UseCasesSection />
-      <PricingSection locale={params.locale} />
+      <PricingSection locale={locale} />
       <ClosingCTA />
-      <Footer locale={params.locale} />
+      <Footer locale={locale} />
     </main>
   );
 }

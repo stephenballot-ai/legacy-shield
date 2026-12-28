@@ -1,11 +1,11 @@
+/* LegacyShield design system — fiduciary tokens + components.
+   Imports must come first. Tailwind therefore wins where both set a style. */
+@import "../../styles/legacyshield/tokens.css";
+@import "../../styles/legacyshield/components.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-/* LegacyShield design system — fiduciary tokens + components.
-   Imported after Tailwind so token base styles win on body. */
-@import "../../styles/legacyshield/tokens.css";
-@import "../../styles/legacyshield/components.css";
 
 @layer utilities {
   .text-balance {

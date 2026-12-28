@@ -30,7 +30,7 @@ legacy-shield/
 ```
 
 **Tech Stack:**
-- **Frontend**: Next.js 14, TypeScript, TailwindCSS, Web Crypto API
+- **Frontend**: Next.js 16, React 19, TypeScript, TailwindCSS, Web Crypto API
 - **Backend**: Node.js, Express, Prisma ORM, PostgreSQL
 - **Storage**: Hetzner Object Storage (S3-compatible)
 - **Hosting**: Hetzner Cloud (Germany)

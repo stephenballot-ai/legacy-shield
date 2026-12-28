@@ -6,7 +6,7 @@ import { getPostBySlug, getAllSlugs } from '@/lib/blog';
 import { Logo } from '@/components/ui/Logo';
 
 interface Props {
-  params: { locale: string; slug: string };
+  params: Promise<{ locale: string; slug: string }>;
 }
 
 // Prerender posts at build: next-mdx-remote/rsc compiles MDX, and the pm2
@@ -17,7 +17,8 @@ export function generateStaticParams() {
   return getAllSlugs().map(({ slug, locale }) => ({ slug, locale }));
 }
 
-export async function generateMetadata({ params: { locale, slug } }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale, slug } = await params;
   const post = getPostBySlug(slug, locale);
   if (!post) return {};
 
@@ -49,7 +50,8 @@ export async function generateMetadata({ params: { locale, slug } }: Props): Pro
   };
 }
 
-export default function BlogPostPage({ params: { locale, slug } }: Props) {
+export default async function BlogPostPage({ params }: Props) {
+  const { locale, slug } = await params;
   const post = getPostBySlug(slug, locale);
   if (!post) notFound();
 

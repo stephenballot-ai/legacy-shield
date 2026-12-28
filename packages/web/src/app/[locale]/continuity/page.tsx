@@ -5,7 +5,8 @@ import { Shield, Lock, Server, Eye, AlertTriangle, CheckCircle } from 'lucide-re
 import { useTranslations } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 
-export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'continuity.metadata' });
   return {
     title: t('title'),
