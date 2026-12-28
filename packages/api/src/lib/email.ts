@@ -21,13 +21,18 @@ export async function sendEmail(params: SendEmailParams): Promise<boolean> {
   }
 
   try {
-    await resend.emails.send({
+    // A refused email comes back as an error, it is not thrown
+    const { error } = await resend.emails.send({
       from: FROM,
       to: params.to,
       subject: params.subject,
       html: params.html,
       ...(params.text ? { text: params.text } : {}),
     });
+    if (error) {
+      console.error('[email] Failed to send:', error.name, error.message);
+      return false;
+    }
     return true;
   } catch (err) {
     console.error('[email] Failed to send:', err);

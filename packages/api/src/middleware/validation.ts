@@ -50,13 +50,13 @@ export function validate<T extends z.ZodSchema>(schema: T) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
-      const firstError = result.error.errors[0];
+      const firstError = result.error.issues[0];
       res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR' as const,
           message: firstError.message,
           field: firstError.path.join('.'),
-          details: result.error.errors,
+          details: result.error.issues,
         },
       });
       return;

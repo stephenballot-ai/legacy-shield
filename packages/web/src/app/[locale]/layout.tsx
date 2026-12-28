@@ -70,7 +70,7 @@ export default async function LocaleLayout({
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font -- design system fonts are intentionally global */}
+        {/* Design system fonts are intentionally global */}
         <link rel="stylesheet" href={FONTS_HREF} />
         <script
           type="application/ld+json"
