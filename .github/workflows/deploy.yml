@@ -61,6 +61,12 @@ jobs:
               -f /opt/legacyshield/app/infrastructure/legacy-minio.compose.yml \
               up -d --build api ls-legacy-minio
 
+            # Read-only. The `prisma migrate deploy` above fails on every deploy
+            # (no DATABASE_URL on the host), so show what the database really has.
+            docker inspect legacyshield-api-1 --format '{{json .Config.Cmd}}{{json .Config.Entrypoint}}' | grep -q migrate \
+              && echo "The API container migrates at startup" || echo "The API container does not migrate at startup"
+            timeout 60 docker exec legacyshield-api-1 npx prisma migrate status || echo "Migration status: see above"
+
             # ----- API storage gate -----
             # Poll the public storage probe until it reports reachable: true,
             # or fail the deploy after 60s. Catches bucket / endpoint /
