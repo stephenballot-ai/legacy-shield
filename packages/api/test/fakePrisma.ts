@@ -1,4 +1,6 @@
 /** A small in-memory stand-in for the parts of Prisma that the tested routes use. */
+import { AuditAction } from '@prisma/client';
+
 type Row = Record<string, any>;
 type Where = Record<string, any>;
 
@@ -28,6 +30,7 @@ const matches = (row: Row, where: Where = {}): boolean =>
     if ('equals' in want) return ilike(String(row[key]), want.equals);
     if ('not' in want) return row[key] !== want.not;
     if ('in' in want) return want.in.includes(row[key]);
+    if ('gt' in want) return row[key] > want.gt;
     throw new Error(`fakePrisma: unsupported filter on ${key}`);
   });
 
@@ -53,6 +56,7 @@ function table(name: string) {
     findMany: async ({ where }: { where?: Where } = {}) => find(where).map((row) => ({ ...row })),
     count: async ({ where }: { where?: Where } = {}) => find(where).length,
     create: async ({ data }: { data: Row }) => {
+      if (name === 'auditLog' && !(data.action in AuditAction)) throw new Error(`Unknown audit action ${data.action}`);
       const row = { id: `${name}-${nextId++}`, ...DEFAULTS[name]?.(), ...data };
       rows.push(row);
       return { ...row };

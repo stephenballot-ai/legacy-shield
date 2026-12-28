@@ -8,7 +8,7 @@ import {
 import { emergencyVersion } from './accountKeys';
 import { logAudit } from './auth';
 import { DOCUMENT_LIMITS, FILE_SIZE_LIMITS, REFERRAL_BONUS_DOCS, MAX_FREE_DOCS } from '@legacy-shield/shared';
-import type { FileCategory, Prisma } from '@prisma/client';
+import type { FileCategory, Prisma, SessionType } from '@prisma/client';
 
 // ============================================================================
 // TYPES
@@ -31,7 +31,7 @@ interface UploadFileParams {
   authTag: string;
   /** For owners: the emergencyKeyEncrypted that emergencyEncryptedKey was made with */
   emergencyKeyRef?: string | null;
-  sessionType: string;
+  sessionType: SessionType;
   ipAddress?: string;
   userAgent?: string;
 }
@@ -180,6 +180,7 @@ export async function uploadFile(params: UploadFileParams) {
     action: 'FILE_UPLOAD',
     resourceType: 'file',
     resourceId: file.id,
+    sessionType,
     ipAddress,
     userAgent,
     metadata: { filename, mimeType, fileSizeBytes, category },
@@ -275,7 +276,7 @@ export async function listFiles(params: ListFilesParams) {
 export async function getFile(
   fileId: string,
   userId: string,
-  context: { ipAddress?: string; userAgent?: string; sessionType: string }
+  context: { ipAddress?: string; userAgent?: string; sessionType: SessionType }
 ) {
   const file = await prisma.file.findFirst({
     where: { id: fileId, userId, deletedAt: null },
@@ -291,7 +292,7 @@ export async function getFile(
     action: 'FILE_VIEW',
     resourceType: 'file',
     resourceId: file.id,
-    sessionType: context.sessionType as 'OWNER' | 'EMERGENCY_CONTACT',
+    sessionType: context.sessionType,
     ipAddress: context.ipAddress,
     userAgent: context.userAgent,
   });
@@ -329,7 +330,7 @@ export async function updateFile(
   fileId: string,
   userId: string,
   data: UpdateFileParams,
-  context: { ipAddress?: string; userAgent?: string }
+  context: { ipAddress?: string; userAgent?: string; sessionType: SessionType }
 ) {
   const file = await prisma.file.findFirst({
     where: { id: fileId, userId, deletedAt: null },
@@ -360,6 +361,7 @@ export async function updateFile(
     action: 'FILE_UPDATE',
     resourceType: 'file',
     resourceId: fileId,
+    sessionType: context.sessionType,
     ipAddress: context.ipAddress,
     userAgent: context.userAgent,
     metadata: { updatedFields: Object.keys(data) },
@@ -375,7 +377,7 @@ export async function updateFile(
 export async function deleteFile(
   fileId: string,
   userId: string,
-  context: { ipAddress?: string; userAgent?: string; hard?: boolean }
+  context: { ipAddress?: string; userAgent?: string; sessionType: SessionType; hard?: boolean }
 ) {
   const file = await prisma.file.findFirst({
     where: { id: fileId, userId, deletedAt: null },
@@ -400,6 +402,7 @@ export async function deleteFile(
     action: 'FILE_DELETE',
     resourceType: 'file',
     resourceId: fileId,
+    sessionType: context.sessionType,
     ipAddress: context.ipAddress,
     userAgent: context.userAgent,
     metadata: { hard: !!context.hard, filename: file.filename },
