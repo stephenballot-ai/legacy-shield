@@ -334,6 +334,14 @@ describe('email verification', () => {
     expect(user()).toMatchObject({ email: 'third@example.com', emailVerified: false, emailVerificationToken: null });
   });
 
+  it("cannot be read or taken over through another account's address", async () => {
+    await register('other@example.com');
+    const { token } = await register();
+    const { body } = await changeEmail(token, 'other@example.com').expect(409);
+    expect(Object.keys(body)).toEqual(['error']);
+    expect(prisma.user.rows.map(({ email }) => email)).toEqual(['other@example.com', EMAIL]);
+  });
+
   it('stays when someone saves the address they already have', async () => {
     const { token } = await register();
     user().emailVerified = true;
@@ -355,11 +363,11 @@ describe('audit log', () => {
     const { agentId } = (await post('/agents/register', { name: 'Tax bot' }, token).expect(201)).body;
     await send('delete', `/agents/${agentId}`).expect(200);
 
-    expect(prisma.auditLog.rows.map(({ action, userId, resourceId }) => [action, userId, resourceId])).toEqual([
-      ['EMAIL_VERIFIED', user().id, user().id],
-      ['EMAIL_CHANGED', user().id, user().id],
-      ['AGENT_CREATED', user().id, agentId],
-      ['AGENT_DELETED', user().id, agentId],
+    expect(prisma.auditLog.rows.map(({ action, sessionType, userId, resourceId }) => [action, sessionType, userId, resourceId])).toEqual([
+      ['EMAIL_VERIFIED', null, user().id, user().id], // the link works without signing in
+      ['EMAIL_CHANGED', 'OWNER', user().id, user().id],
+      ['AGENT_CREATED', 'OWNER', user().id, agentId],
+      ['AGENT_DELETED', 'OWNER', user().id, agentId],
     ]);
   });
 
@@ -370,6 +378,21 @@ describe('audit log', () => {
     expect(prisma.auditLog.rows.at(-1)).toMatchObject({
       action: 'AGENT_DELETED', userId: user().id, sessionType: 'AGENT', metadata: { byAgentId: agentId },
     });
+  });
+
+  it('shows whether the owner or an agent changed a document', async () => {
+    const { token } = await register();
+    const { apiKey } = (await post('/agents/register', { name: 'Tax bot' }, token).expect(201)).body;
+    const file = { filename: 'a', mimeType: 'text/plain', fileSizeBytes: 1, ownerEncryptedKey: 'a', ownerIV: 'a', iv: 'a', authTag: 'a' };
+    for (const [sessionType, header] of [['OWNER', { Authorization: `Bearer ${token}` }], ['AGENT', { 'X-Api-Key': apiKey }]] as const) {
+      prisma.auditLog.rows.splice(0);
+      const { fileId } = (await request(app).post('/files/upload').set(header).send({ ...file, emergencyKeyRef: null }).expect(201)).body;
+      await request(app).patch(`/files/${fileId}`).set(header).send({ filename: 'b' }).expect(200);
+      await request(app).delete(`/files/${fileId}`).set(header).expect(200);
+      expect(prisma.auditLog.rows.map((row) => [row.action, row.sessionType])).toEqual([
+        ['FILE_UPLOAD', sessionType], ['FILE_UPDATE', sessionType], ['FILE_DELETE', sessionType],
+      ]);
+    }
   });
 });
 
