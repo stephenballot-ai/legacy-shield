@@ -88,7 +88,6 @@ router.post('/register', authenticate, requireOwner, async (req: Request, res: R
       action: 'AGENT_CREATED',
       resourceType: 'agent',
       resourceId: agent.id,
-      sessionType: req.user.sessionType,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
     });
@@ -148,9 +147,6 @@ router.delete('/:id', authenticate, requireOwner, async (req: Request, res: Resp
       action: 'AGENT_DELETED',
       resourceType: 'agent',
       resourceId: agent.id,
-      sessionType: req.user!.sessionType,
-      // An agent may also delete agents of its owner, including itself
-      metadata: req.user!.agentId ? { byAgentId: req.user!.agentId } : undefined,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
     });

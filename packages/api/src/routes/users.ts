@@ -103,16 +103,9 @@ router.patch('/me', authenticate, requireHumanOwner, async (req: Request, res: R
       return;
     }
 
-    if (existing?.email === email) {
-      const { id, tier, emailVerified, twoFactorEnabled } = existing;
-      res.json({ id, email, tier, emailVerified, twoFactorEnabled });
-      return;
-    }
-
     const user = await prisma.user.update({
       where: { id: req.user!.userId },
-      // A link sent to the old address must not verify the new one
-      data: { email, emailVerified: false, emailVerificationToken: null, emailVerificationExpires: null },
+      data: { email, emailVerified: false },
       select: { id: true, email: true, tier: true, emailVerified: true, twoFactorEnabled: true },
     });
 
@@ -121,7 +114,6 @@ router.patch('/me', authenticate, requireHumanOwner, async (req: Request, res: R
       action: 'EMAIL_CHANGED',
       resourceType: 'user',
       resourceId: req.user!.userId,
-      sessionType: req.user!.sessionType,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
     });

@@ -264,10 +264,6 @@ enum AuditAction {
   ACCOUNT_UPGRADED
   ACCOUNT_DOWNGRADED
   ACCOUNT_DELETED
-  EMAIL_VERIFIED
-  EMAIL_CHANGED
-  AGENT_CREATED
-  AGENT_DELETED
 }
 
 // ============================================================================

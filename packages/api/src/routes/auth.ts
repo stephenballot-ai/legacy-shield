@@ -222,21 +222,14 @@ router.post('/verify-email', validate(verifyEmailSchema), async (req: Request, r
       return;
     }
 
-    // Not if the address changed in the meantime, which clears the token
-    const { count } = await prisma.user.updateMany({
-      where: { id: user.id, emailVerificationToken: token },
+    await prisma.user.update({
+      where: { id: user.id },
       data: {
         emailVerified: true,
         emailVerificationToken: null,
         emailVerificationExpires: null,
       },
     });
-    if (count === 0) {
-      res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Invalid or expired verification token' },
-      });
-      return;
-    }
 
     await logAudit({
       userId: user.id,
@@ -275,15 +268,10 @@ router.post('/resend-verification', authenticate, requireOwner, async (req: Requ
     const emailVerificationToken = generateEmailVerificationToken();
     const emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    // Not if the address changed in the meantime: the email goes to the one read above
-    const { count } = await prisma.user.updateMany({
-      where: { id: user.id, email: user.email },
+    await prisma.user.update({
+      where: { id: user.id },
       data: { emailVerificationToken, emailVerificationExpires },
     });
-    if (count === 0) {
-      res.status(409).json({ error: { code: 'EMAIL_CHANGED', message: 'Your email address just changed. Try again.' } });
-      return;
-    }
 
     // Send verification email
     sendVerificationEmail({ to: user.email, token: emailVerificationToken })

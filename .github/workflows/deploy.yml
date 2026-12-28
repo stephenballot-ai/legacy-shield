@@ -115,7 +115,6 @@ jobs:
 
             # Web (Standalone Build)
             cd /opt/legacyshield/app/packages/web
-            echo "The website uses the server's own Node, version $(node -p 'parseInt(process.versions.node)')"
             # Keep .next/cache so Next re-renders only changed pages instead of
             # all 650+ every deploy (that's what overran the timeout). Wipe
             # everything else for a clean standalone output.

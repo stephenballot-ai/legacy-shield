@@ -6,7 +6,7 @@ import QRCode from 'qrcode';
 
 import { prisma } from '../lib/prisma';
 import { logger } from '../utils/logger';
-import { Prisma, type AuditAction, type SessionType } from '@prisma/client';
+import { Prisma, type SessionType } from '@prisma/client';
 
 // ============================================================================
 // CONSTANTS
@@ -220,10 +220,10 @@ export function generateEmailVerificationToken(): string {
 
 export async function logAudit(params: {
   userId?: string;
-  action: AuditAction;
+  action: string;
   resourceType: string;
   resourceId?: string;
-  sessionType?: SessionType;
+  sessionType?: string;
   ipAddress?: string;
   userAgent?: string;
   metadata?: Record<string, unknown>;
@@ -232,10 +232,10 @@ export async function logAudit(params: {
     await prisma.auditLog.create({
       data: {
         userId: params.userId ?? null,
-        action: params.action,
+        action: params.action as never,
         resourceType: params.resourceType,
         resourceId: params.resourceId ?? null,
-        sessionType: params.sessionType ?? null,
+        sessionType: (params.sessionType as SessionType | undefined) ?? null,
         ipAddress: params.ipAddress ?? null,
         userAgent: params.userAgent ?? null,
         metadata: params.metadata
