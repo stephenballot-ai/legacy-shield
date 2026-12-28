@@ -26,6 +26,7 @@ jest.mock('../src/lib/email', () => ({
 }));
 jest.mock('../src/services/stripe', () => ({ getSubscriptionStatus: async () => ({}) }));
 
+import agentRoutes from '../src/routes/agents';
 import authRoutes from '../src/routes/auth';
 import emergencyRoutes from '../src/routes/emergencyAccess';
 import fileRoutes from '../src/routes/files';
@@ -37,6 +38,7 @@ app.use('/auth', authRoutes);
 app.use('/emergency-access', emergencyRoutes);
 app.use('/files', fileRoutes);
 app.use('/users', userRoutes);
+app.use('/agents', agentRoutes);
 
 const PASSWORD = 'Old password 1';
 const PHRASE = 'blue bicycle under the old oak';
@@ -292,6 +294,27 @@ describe('agents', () => {
     }
     expect(user()).toEqual(before);
     await call('get', '/files').expect(200);
+  });
+});
+
+describe('audit log', () => {
+  it('records changes to the email address and to agents', async () => {
+    const { token } = await register();
+    const send = (method: 'patch' | 'delete', path: string, body = {}) =>
+      request(app)[method](path).set('Authorization', `Bearer ${token}`).send(body);
+    prisma.auditLog.rows.splice(0);
+
+    await post('/auth/verify-email', { token: user().emailVerificationToken }).expect(200);
+    await send('patch', '/users/me', { email: 'new@example.com' }).expect(200);
+    const { agentId } = (await post('/agents/register', { name: 'Tax bot' }, token).expect(201)).body;
+    await send('delete', `/agents/${agentId}`).expect(200);
+
+    expect(prisma.auditLog.rows.map(({ action, userId, resourceId }) => [action, userId, resourceId])).toEqual([
+      ['EMAIL_VERIFIED', user().id, user().id],
+      ['EMAIL_CHANGED', user().id, user().id],
+      ['AGENT_CREATED', user().id, agentId],
+      ['AGENT_DELETED', user().id, agentId],
+    ]);
   });
 });
 

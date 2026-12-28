@@ -40,7 +40,7 @@ legacy-shield/
 
 ### Prerequisites
 
-- Node.js 20+ and npm 10+
+- Node.js 24 (the version the API runs on) and npm 11
 - Docker and Docker Compose
 - Git
 
