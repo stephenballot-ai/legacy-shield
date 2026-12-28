@@ -13,7 +13,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - run: npm ci
@@ -32,6 +32,15 @@ jobs:
 
       - name: Test
         run: npm run test --workspace=@legacy-shield/api --workspace=@legacy-shield/web
+
+      # The API runs on the Node version in its Dockerfile. The website runs on
+      # the server's own Node, so also test it on the oldest one we support.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Test the website on Node 20
+        run: npm run test --workspace=@legacy-shield/web
 
   migrations:
     name: Migrations
@@ -53,7 +62,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - run: npm ci
