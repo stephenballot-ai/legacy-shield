@@ -6,10 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: count changes nothing, delete removes them
+        description: count changes nothing, delete removes them, undo puts them back
         type: choice
-        options: [count, delete]
+        options: [count, delete, undo]
         default: count
+      total:
+        description: For delete, the total that count showed. It stops if there are more.
+        type: string
+        default: ''
 
 concurrency:
   group: remove-unused-accounts
@@ -24,9 +28,10 @@ jobs:
       - uses: appleboy/ssh-action@v1
         env:
           MODE: ${{ inputs.mode }}
+          TOTAL: ${{ inputs.total }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USERNAME }}
           key: ${{ secrets.SSH_KEY }}
-          envs: MODE
-          script: env -u DATABASE_URL bash /opt/legacyshield/app/scripts/remove-unused-accounts.sh "$MODE"
+          envs: MODE,TOTAL
+          script: env -u DATABASE_URL bash /opt/legacyshield/app/scripts/remove-unused-accounts.sh "$MODE" "$TOTAL"
