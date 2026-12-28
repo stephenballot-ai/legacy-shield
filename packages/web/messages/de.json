@@ -104,7 +104,7 @@
       "points": {
         "keys": {
           "title": "Sie halten die Schlüssel",
-          "desc": "Ihr Verschlüsselungsschlüssel wird von Ihrem Passwort abgeleitet und verlässt nie Ihr Gerät. Wir speichern ihn nicht, wir sehen ihn nicht."
+          "desc": "Ihr Passwort bleibt in Ihrem Browser und schützt Ihren Verschlüsselungsschlüssel. Wir speichern diesen Schlüssel nur verschlüsselt."
         },
         "infra": {
           "title": "Souveräne Infrastruktur",
@@ -222,8 +222,8 @@
         "desc": "Wenn wir uns jemals entscheiden, LegacyShield zu schließen, geben wir Ihnen mindestens 90 Tage Zeit, Ihre Daten zu exportieren."
       },
       "point2": {
-        "title": "Export-Tool immer verfügbar",
-        "desc": "Laden Sie alles mit einem Klick herunter. Ihre Dateien, Ihre Kontakte, Ihre Einstellungen — alles."
+        "title": "Jederzeit herunterladen",
+        "desc": "Sie können jedes Dokument selbst herunterladen, entschlüsselt und im Originalformat."
       },
       "point3": {
         "title": "Ihre Schlüssel, Ihre Dateien",

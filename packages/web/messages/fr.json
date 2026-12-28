@@ -98,7 +98,7 @@
       "points": {
         "keys": {
           "title": "Vous détenez les clés",
-          "desc": "Votre clé de chiffrement est dérivée de votre mot de passe et ne quitte jamais votre appareil. Nous ne la stockons pas, nous ne la voyons pas."
+          "desc": "Votre mot de passe reste dans votre navigateur et protège votre clé de chiffrement. Nous ne stockons cette clé que chiffrée."
         },
         "infra": {
           "title": "Infrastructure Souveraine",
@@ -216,8 +216,8 @@
         "desc": "Si nous décidons un jour de fermer LegacyShield, nous vous donnerons au moins 90 jours pour exporter vos données."
       },
       "point2": {
-        "title": "Outil d'export toujours disponible",
-        "desc": "Téléchargez tout en un clic. Vos fichiers, vos contacts, vos paramètres — tout."
+        "title": "Téléchargement à tout moment",
+        "desc": "Vous pouvez télécharger vous-même chaque document, déchiffré et dans son format d'origine."
       },
       "point3": {
         "title": "Vos clés, vos fichiers",

@@ -2,8 +2,9 @@ import crypto from 'crypto';
 import type { User } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import type { SetupEmergencyAccess } from '../routes/emergencyAccess.validation';
-import { findUserByEmail, preloginAnswer, verifySecret } from './accountKeys';
+import { emergencyVersion, findUserByEmail, preloginAnswer, verifySecret } from './accountKeys';
 import { createSession, hashPassword, logAudit } from './auth';
+import { lockUser } from './file';
 import { sendEmergencyContactNotification, sendVaultAccessNotification } from '../lib/email';
 
 const EMERGENCY_CONTACT_LIMITS = { FREE: 1, PRO: 5 } as const;
@@ -50,17 +51,6 @@ function verifyEmergencyPhrase(storedVerifier: string, providedPhrase: string): 
 }
 
 // ============================================================================
-// VERSIONS — See docs/account-keys.md
-// ============================================================================
-
-/** Which way emergency access was set up. Null if it was not. */
-export function emergencyVersion(user: Pick<User, 'emergencyKeyEncrypted' | 'emergencyPhraseHash' | 'emergencyLoginKeyHash'>): 1 | 2 | null {
-  if (!user.emergencyKeyEncrypted) return null;
-  if (user.emergencyPhraseHash) return 1;
-  return user.emergencyLoginKeyHash ? 2 : null;
-}
-
-// ============================================================================
 // SETUP EMERGENCY ACCESS
 // ============================================================================
 
@@ -78,6 +68,7 @@ export async function setupEmergencyAccess(
   const emergencyLoginKeyHash = await hashPassword(keys.loginKey);
 
   const saved = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId); // No uploads until we are done
     const files = await tx.file.findMany({ where: { userId, deletedAt: null }, select: { id: true } });
     const expected = files.map((f) => f.id).sort();
     const received = [...fileKeys.map((f) => f.fileId), ...skippedFileIds].sort();
@@ -95,8 +86,8 @@ export async function setupEmergencyAccess(
         emergencyPhraseHash: null, // Ends version 1
       },
     });
-    for (const { fileId, emergencyEncryptedKey, emergencyIV } of fileKeys) {
-      await tx.file.update({ where: { id: fileId }, data: { emergencyEncryptedKey, emergencyIV } });
+    for (const { fileId, ...copies } of fileKeys) {
+      await tx.file.update({ where: { id: fileId }, data: copies });
     }
     // Copies made with an earlier emergency key can't be opened anymore
     await tx.file.updateMany({
@@ -125,8 +116,20 @@ export async function setupEmergencyAccess(
 // SIGN IN WITH AN UNLOCK PHRASE
 // ============================================================================
 
+/**
+ * Find the vault a contact means. Someone can have an older account stored as
+ * typed next to a normalised one, so take the one with emergency access, and
+ * the exact address first.
+ */
+async function findVaultOwner(ownerEmail: string): Promise<User | null> {
+  const exact = await prisma.user.findUnique({ where: { email: ownerEmail.trim().toLowerCase() } });
+  if (exact && emergencyVersion(exact)) return exact;
+  const other = await findUserByEmail(ownerEmail);
+  return other && emergencyVersion(other) ? other : null;
+}
+
 export async function emergencyPrelogin(ownerEmail: string) {
-  const user = await findUserByEmail(ownerEmail);
+  const user = await findVaultOwner(ownerEmail);
   const version = user && emergencyVersion(user);
   if (version === 1) return { authVersion: 1 };
   return version === 2
@@ -139,7 +142,7 @@ export async function validateEmergencyPhrase(
   secret: { loginKey?: string; emergencyPhrase?: string },
   req: { ip?: string; headers: Record<string, string | string[] | undefined> }
 ) {
-  const user = await findUserByEmail(ownerEmail);
+  const user = await findVaultOwner(ownerEmail);
   const version = user && emergencyVersion(user);
   if (version === 2 && !secret.loginKey) return 'PAGE_OUT_OF_DATE' as const;
 

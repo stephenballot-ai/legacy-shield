@@ -54,7 +54,8 @@ export async function findUserByEmail(typed: string): Promise<User | null> {
   return (
     (await prisma.user.findUnique({ where: { email: normalizeEmail(typed) } })) ??
     (await prisma.user.findFirst({
-      where: { email: { equals: typed.trim(), mode: 'insensitive' } },
+      // Prisma compares with ILIKE here, so _ and % must be escaped
+      where: { email: { equals: typed.trim().replace(/[\\_%]/g, '\\$&'), mode: 'insensitive' } },
       orderBy: { createdAt: 'asc' },
     }))
   );
@@ -112,6 +113,15 @@ export async function accountKeyColumns(keys: ProtectedKey) {
     wrappedMasterKey: keys.wrappedKey,
     wrappedMasterKeyIv: keys.wrappedKeyIv,
   };
+}
+
+/** Which way emergency access was set up. Null if it was not. */
+export function emergencyVersion(
+  user: Pick<User, 'emergencyKeyEncrypted' | 'emergencyPhraseHash' | 'emergencyLoginKeyHash'>
+): 1 | 2 | null {
+  if (!user.emergencyKeyEncrypted) return null;
+  if (user.emergencyPhraseHash) return 1;
+  return user.emergencyLoginKeyHash ? 2 : null;
 }
 
 /** What the owner's browser needs to open the vault. Only for owner sessions. */

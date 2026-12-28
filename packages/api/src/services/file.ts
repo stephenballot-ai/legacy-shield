@@ -5,9 +5,10 @@ import {
   generatePresignedUploadUrl,
   deleteObject,
 } from '../lib/s3';
+import { emergencyVersion } from './accountKeys';
 import { logAudit } from './auth';
 import { DOCUMENT_LIMITS, FILE_SIZE_LIMITS, REFERRAL_BONUS_DOCS, MAX_FREE_DOCS } from '@legacy-shield/shared';
-import type { FileCategory } from '@prisma/client';
+import type { FileCategory, Prisma } from '@prisma/client';
 
 // ============================================================================
 // TYPES
@@ -28,6 +29,9 @@ interface UploadFileParams {
   emergencyIV?: string | null;
   iv: string;
   authTag: string;
+  /** For owners: the emergencyKeyEncrypted that emergencyEncryptedKey was made with */
+  emergencyKeyRef?: string | null;
+  sessionType: string;
   ipAddress?: string;
   userAgent?: string;
 }
@@ -70,8 +74,20 @@ export async function getFileStats(userId: string): Promise<{ count: number }> {
 export async function listFileKeys(userId: string) {
   return prisma.file.findMany({
     where: { userId, deletedAt: null },
-    select: { id: true, filename: true, ownerEncryptedKey: true, ownerIV: true },
+    select: {
+      id: true,
+      filename: true,
+      ownerEncryptedKey: true,
+      ownerIV: true,
+      emergencyEncryptedKey: true,
+      emergencyIV: true,
+    },
   });
+}
+
+/** Let nobody else change this account or its documents until the transaction ends. */
+export async function lockUser(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
 }
 
 /**
@@ -79,16 +95,19 @@ export async function listFileKeys(userId: string) {
  * contacts can't open. A page from before version 2 might even have the wrong
  * master key. Refuse both.
  */
-export async function checkEmergencyKeyRef(
-  userId: string,
-  ref: string | null | undefined
-): Promise<'PAGE_OUT_OF_DATE' | 'KEYS_CHANGED' | null> {
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { id: userId },
-    select: { authVersion: true, emergencyKeyEncrypted: true },
-  });
-  if (ref === undefined) return user.authVersion === 2 ? 'PAGE_OUT_OF_DATE' : null;
-  return ref === user.emergencyKeyEncrypted ? null : 'KEYS_CHANGED';
+async function checkEmergencyKeyRef(tx: Prisma.TransactionClient, userId: string, ref: string | null | undefined) {
+  const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+  if (ref === undefined) {
+    if (user.authVersion === 2 || emergencyVersion(user) === 2) throw new StaleKeysError('PAGE_OUT_OF_DATE');
+  } else if (ref !== user.emergencyKeyEncrypted) {
+    throw new StaleKeysError('KEYS_CHANGED');
+  }
+}
+
+export class StaleKeysError extends Error {
+  constructor(public code: 'PAGE_OUT_OF_DATE' | 'KEYS_CHANGED') {
+    super(code);
+  }
 }
 
 // ============================================================================
@@ -99,7 +118,7 @@ export async function uploadFile(params: UploadFileParams) {
   const {
     userId, tier, filename, mimeType, fileSizeBytes,
     category, tags, ownerEncryptedKey, ownerIV, emergencyEncryptedKey, emergencyIV,
-    iv, authTag, ipAddress, userAgent,
+    iv, authTag, emergencyKeyRef, sessionType, ipAddress, userAgent,
   } = params;
 
   // Enforce tier limits - document count
@@ -124,34 +143,36 @@ export async function uploadFile(params: UploadFileParams) {
   }
 
   // Create DB record
-  const file = await prisma.file.create({
-    data: {
-      userId,
-      filename,
-      mimeType,
-      fileSizeBytes,
-      storageKey: '', // will update after generating key
-      storageBucket: getBucket(),
-      ownerEncryptedKey,
-      ownerIV: ownerIV ?? null,
-      emergencyEncryptedKey: emergencyEncryptedKey ?? null,
-      emergencyIV: emergencyIV ?? null,
-      iv,
-      authTag,
-      category: category ?? null,
-      tags: tags ?? [],
-    },
-  });
-
-  // Set storage key using file ID
-  const storageKey = getStorageKey(userId, file.id);
-  await prisma.file.update({
-    where: { id: file.id },
-    data: { storageKey },
+  const file = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId); // Emergency access can't change between the check and the save
+    if (sessionType === 'OWNER') await checkEmergencyKeyRef(tx, userId, emergencyKeyRef);
+    const created = await tx.file.create({
+      data: {
+        userId,
+        filename,
+        mimeType,
+        fileSizeBytes,
+        storageKey: '', // will update after generating key
+        storageBucket: getBucket(),
+        ownerEncryptedKey,
+        ownerIV: ownerIV ?? null,
+        emergencyEncryptedKey: emergencyEncryptedKey ?? null,
+        emergencyIV: emergencyIV ?? null,
+        iv,
+        authTag,
+        category: category ?? null,
+        tags: tags ?? [],
+      },
+    });
+    // Set storage key using file ID
+    return tx.file.update({
+      where: { id: created.id },
+      data: { storageKey: getStorageKey(userId, created.id) },
+    });
   });
 
   // Generate presigned upload URL
-  const uploadUrl = await generatePresignedUploadUrl(storageKey, mimeType);
+  const uploadUrl = await generatePresignedUploadUrl(file.storageKey, mimeType);
 
   // Audit log
   await logAudit({
@@ -198,7 +219,7 @@ export async function uploadFile(params: UploadFileParams) {
       createdAt: file.createdAt,
     },
     uploadUrl,
-    storageKey,
+    storageKey: file.storageKey,
     ...(referralTriggered ? { referralTriggered: true, referralCode: uploaderProfile?.referralCode } : {}),
   };
 }

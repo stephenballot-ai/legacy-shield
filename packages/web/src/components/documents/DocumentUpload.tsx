@@ -9,8 +9,7 @@ import { formatFileSize } from '@/lib/utils';
 import { useCryptoStore } from '@/store/cryptoStore';
 import { useAuthStore } from '@/store/authStore';
 import { useFilesStore } from '@/store/filesStore';
-import { encryptFile } from '@/lib/crypto/fileEncryption';
-import { filesApi } from '@/lib/api/files';
+import { encryptAndUpload } from '@/lib/upload';
 import { DOCUMENT_LIMITS, FILE_SIZE_LIMITS } from '@legacy-shield/shared';
 import { ALL_CATEGORIES, categoryLabel } from '@/lib/utils/categories';
 import type { FileCategory } from '@legacy-shield/shared';
@@ -45,7 +44,6 @@ export function DocumentUpload({ open, onClose, initialCategory }: DocumentUploa
   }, [open, initialCategory]);
 
   const masterKey = useCryptoStore((s) => s.masterKey);
-  const emergencyKey = useCryptoStore((s) => s.emergencyKey);
   const user = useAuthStore((s) => s.user);
   const { total, addFile } = useFilesStore();
 
@@ -117,28 +115,11 @@ export function DocumentUpload({ open, onClose, initialCategory }: DocumentUploa
       );
 
       try {
-        const encrypted = await encryptFile(item.file, masterKey, emergencyKey || undefined);
-
-        // Uploading
-        setUploads((prev) =>
-          prev.map((u, idx) => (idx === i ? { ...u, status: 'uploading' } : u))
+        const { fileId, authTag, referralTriggered, referralCode } = await encryptAndUpload(
+          item.file,
+          { category, tags: tagList.length ? tagList : undefined },
+          () => setUploads((prev) => prev.map((u, idx) => (idx === i ? { ...u, status: 'uploading' } : u)))
         );
-
-        const { fileId, uploadUrl, referralTriggered, referralCode } = await filesApi.uploadFile({
-          filename: item.file.name,
-          fileSizeBytes: item.file.size,
-          mimeType: item.file.type || 'application/octet-stream',
-          category,
-          tags: tagList.length ? tagList : undefined,
-          ownerEncryptedKey: encrypted.ownerEncryptedKey,
-          ownerIV: encrypted.ownerIV,
-          emergencyEncryptedKey: encrypted.emergencyEncryptedKey || null,
-          emergencyIV: encrypted.emergencyIV || null,
-          iv: encrypted.iv,
-          authTag: encrypted.authTag,
-        });
-
-        await filesApi.uploadToPresignedUrl(uploadUrl, encrypted.encryptedBlob, fileId);
 
         // Add to store (construct file object)
         addFile({
@@ -158,7 +139,7 @@ export function DocumentUpload({ open, onClose, initialCategory }: DocumentUploa
         });
 
         setUploads((prev) =>
-          prev.map((u, idx) => (idx === i ? { ...u, status: 'done', sha256: encrypted.authTag.slice(0, 32) } : u))
+          prev.map((u, idx) => (idx === i ? { ...u, status: 'done', sha256: authTag.slice(0, 32) } : u))
         );
 
         if (referralTriggered && referralCode) {

@@ -19,10 +19,17 @@ export interface EmergencyContact {
   updatedAt: string;
 }
 
-interface SetupEmergencyAccessParams {
+export interface SetupEmergencyAccessParams {
   keys: ProtectedKey;
   emergencyKeyEncrypted: string;
-  fileKeys: Array<{ fileId: string; emergencyEncryptedKey: string; emergencyIV: string }>;
+  fileKeys: Array<{
+    fileId: string;
+    emergencyEncryptedKey: string;
+    emergencyIV: string;
+    /** Only to repair a broken owner's copy */
+    ownerEncryptedKey?: string;
+    ownerIV?: string;
+  }>;
   skippedFileIds: string[];
 }
 
@@ -45,10 +52,10 @@ export const emergencyAccessApi = {
   prelogin: (ownerEmail: string) => api.post<Prelogin>('/emergency-access/prelogin', { ownerEmail }),
 
   signIn: (ownerEmail: string, loginKey: string) =>
-    api.post<{ accessToken: string } & WrappedKey>('/emergency-access/validate', { ownerEmail, loginKey }),
+    api.post<{ accessToken: string; userId: string } & WrappedKey>('/emergency-access/validate', { ownerEmail, loginKey }),
 
   signInLegacy: (ownerEmail: string, emergencyPhrase: string) =>
-    api.post<{ accessToken: string; emergencyKeySalt: string }>('/emergency-access/validate', {
+    api.post<{ accessToken: string; userId: string; emergencyKeySalt: string }>('/emergency-access/validate', {
       ownerEmail,
       emergencyPhrase,
     }),

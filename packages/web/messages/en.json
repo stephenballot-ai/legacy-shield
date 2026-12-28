@@ -117,7 +117,7 @@
       "points": {
         "keys": {
           "title": "You Hold the Keys",
-          "desc": "Your encryption key is derived from your password and never leaves your device. We don't store it, we don't see it, and we can't reset it."
+          "desc": "Your password stays in your browser and protects your encryption key. We only store that key encrypted, and we can't reset your password."
         },
         "infra": {
           "title": "Sovereign Infrastructure",
@@ -314,8 +314,8 @@
         "desc": "If we ever decide to shut down LegacyShield, we will give you at least 90 days' notice to export your data."
       },
       "point2": {
-        "title": "Export tool always available",
-        "desc": "Download everything in one click. Your files, your contacts, your settings — all of it."
+        "title": "Download any time",
+        "desc": "You can download every document yourself, decrypted and in its original format."
       },
       "point3": {
         "title": "Your keys, your files",

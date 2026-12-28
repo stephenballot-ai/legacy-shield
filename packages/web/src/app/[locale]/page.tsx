@@ -603,7 +603,7 @@ function SentinelXSection() {
               >
                 <div>vault.id      <span style={{ color: 'var(--ls-gold-soft)' }}>LSV-2026-074</span></div>
                 <div>cipher        AES-256-GCM</div>
-                <div>kdf           Argon2id · t=4 · m=64 MiB</div>
+                <div>kdf           PBKDF2-SHA256 · 600,000</div>
                 <div>region        eu-central-1 · Frankfurt</div>
                 <div>seal          7F·A2·19·E4</div>
                 <div>last_rotated  2026-04-22T14:32Z</div>

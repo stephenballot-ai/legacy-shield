@@ -82,13 +82,13 @@ Dropbox es una gran herramienta de sincronización de archivos. Pero nunca fue d
 
 Esto es exactamente lo que sucede cuando almacenas un documento con LegacyShield:
 
-1. **Derivación de clave**: Tu contraseña maestra se convierte en una clave de cifrado usando Argon2id — una función de derivación de claves con alto consumo de memoria que resiste ataques de fuerza bruta
+1. **Derivación de clave**: Tu contraseña se convierte en una clave con PBKDF2 y 600.000 iteraciones, lo que hace lento adivinarla. Esa clave protege tu clave de cifrado. La contraseña se queda en tu navegador
 2. **Cifrado local**: Tu archivo se cifra en tu navegador usando AES-256-GCM, que proporciona tanto confidencialidad como integridad
 3. **Subida cifrada**: Solo los datos cifrados se envían a nuestros servidores
-4. **Almacenamiento**: Almacenamos el bloque cifrado. Nunca vemos la clave, el archivo original ni siquiera el nombre del archivo
+4. **Almacenamiento**: Almacenamos el bloque cifrado. Nunca vemos tu clave ni el archivo original. Sí vemos datos como el nombre y el tamaño del archivo
 5. **Descifrado**: Cuando tú (o tu contacto de emergencia autorizado) necesitas el archivo, se descarga y descifra localmente en el navegador
 
-En ningún momento existen datos sin cifrar en nuestros servidores.
+En ningún momento tu documento sin cifrar está en nuestros servidores.
 
 ## En resumen
 

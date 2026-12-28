@@ -31,13 +31,15 @@ The code is in `packages/web/src/lib/crypto/protectedKey.ts` (keys) and `package
 
 **Change password.** The master key stays the same and is encrypted again under the new password. No document changes. Other devices are signed out.
 
-**Set up emergency access.** The browser makes a new emergency key and encrypts every file key with it. The server saves the emergency key and all file keys in one transaction, and refuses the request if any document is missing from it. Documents that the owner can't open themselves are reported to them instead.
+**Set up emergency access.** The browser makes a new emergency key and encrypts every file key with it. The server saves the emergency key and all file keys in one transaction, and refuses the request if any document is missing from it. If the owner's copy of a file key is broken, the browser uses the contacts' copy and repairs the owner's. Documents without any working copy are named, and left out only if the owner agrees.
 
 **Open a vault as emergency contact.** The same as signing in, with the unlock phrase.
 
-**Upload.** The browser says which emergency key it used. If emergency access changed in the meantime, the server refuses the upload, because contacts could not open that document.
+**Upload.** The browser says which emergency key it used for the document. If emergency access changed in the meantime, the server refuses the upload, because contacts could not open that document. Uploads and emergency setups of one account wait for each other.
 
-Agents have an API key, not a password. They cannot reach any endpoint that reads or changes account keys, 2FA, recovery codes or emergency access.
+**Refresh.** All tabs of a browser share one refresh cookie. A tab signs out if the cookie turns out to be someone else's, so that two people's keys and vaults never mix.
+
+Agents have an API key, not a password. They cannot reach any endpoint that reads or changes account keys, 2FA, recovery codes, emergency access or emergency contacts.
 
 ## Migration
 
@@ -49,7 +51,7 @@ An account moves to version 2 the next time its owner signs in or unlocks the va
 
 The master key stays the same, so no file is re-encrypted.
 
-bcrypt ignores everything after 72 bytes, so for longer passwords the server cannot tell if the end was mistyped. The browser upgrades those accounts only if its master key opens every document and the emergency key. Otherwise they stay on version 1.
+bcrypt ignores everything after 72 bytes, so for longer passwords the server cannot tell if the end was mistyped. The browser upgrades those accounts only if its master key opens every document and the emergency key. Otherwise they stay on version 1. If nothing opens, the browser refuses to sign in and points to support, because documents uploaded with a wrong key would be lost.
 
 ### Emergency access
 
@@ -59,7 +61,7 @@ The version 1 values are deleted at that moment. If `emergencyPhraseHash` is set
 
 ## Rolling back
 
-The migration only adds columns, so the previous release runs on the new schema. To roll back, revert the commit and deploy.
+The migration only adds columns, so the previous release runs on the new schema. To roll back, revert the commit and deploy. Then:
 
 - Upgraded accounts keep their old password hash and salt for now, so they can sign in to the previous release and open their files.
 - Accounts created after the change, and accounts that changed their password after it, cannot sign in to the previous release.
@@ -73,6 +75,15 @@ WHERE "authVersion" = 2 AND "id" IN (
   SELECT "userId" FROM "AuditLog"
   WHERE "action" = 'PASSWORD_CHANGE' AND "createdAt" > '<time of the rollback>'
 );
+```
+
+### If a migration fails
+
+Deploys migrate before the new version starts. If a migration fails, Postgres undoes it and the previous version keeps running, but Prisma refuses every later deploy, including those with only blog posts. After fixing the cause, mark it as handled on the server:
+
+```bash
+cd /opt/legacyshield && docker compose --env-file .env.prod -f docker-compose.prod.yml -f app/infrastructure/legacy-minio.compose.yml \
+  run --rm --no-deps api npx prisma migrate resolve --rolled-back <migration name>
 ```
 
 ## Cleanup

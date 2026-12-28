@@ -13,6 +13,7 @@ import { usersApi, type UserProfile } from '@/lib/api/users';
 import { subscriptionsApi } from '@/lib/api/subscriptions';
 import { authApi } from '@/lib/api/auth';
 import { changePassword } from '@/lib/account';
+import { ConnectionError } from '@/lib/api/client';
 import { passwordSchema } from '@/lib/utils/password';
 import {
   User,
@@ -260,7 +261,15 @@ function AccountSection({ profile, onUpdate }: { profile: UserProfile; onUpdate:
       setNewPassword('');
       setConfirmPassword('');
     } catch (err) {
-      setPwMsg({ type: 'error', text: err instanceof Error ? err.message : 'Failed to change password' });
+      setPwMsg({
+        type: 'error',
+        text:
+          err instanceof ConnectionError
+            ? 'We lost the connection. Your password may or may not have changed. Sign out, and see which one works.'
+            : err instanceof Error
+              ? err.message
+              : 'Failed to change password',
+      });
     } finally {
       setPwLoading(false);
     }

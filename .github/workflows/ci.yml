@@ -32,3 +32,38 @@ jobs:
 
       - name: Test
         run: npm run test --workspace=@legacy-shield/api --workspace=@legacy-shield/web
+
+  migrations:
+    name: Migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    defaults:
+      run:
+        working-directory: packages/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+        working-directory: .
+
+      - name: Apply all migrations to an empty database
+        run: |
+          # 20260215_fix_crypto_integrity uses gen_random_bytes
+          echo 'CREATE EXTENSION pgcrypto' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          npx prisma migrate deploy
+
+      - name: Check that the migrations give the schema in schema.prisma
+        run: npx prisma migrate diff --exit-code --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma

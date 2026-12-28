@@ -3,7 +3,7 @@
  * Version 1 accounts are upgraded on the way. See docs/account-keys.md.
  */
 import { authApi, type OwnerSecret, type SessionResponse, type UnlockData } from './api/auth';
-import { ApiError, setAccessToken } from './api/client';
+import { ApiError, setAccessToken, setExpectedUser } from './api/client';
 import { filesApi } from './api/files';
 import { deleteAccount as deleteAccountRequest } from './api/users';
 import { canOpenFileKey } from './crypto/fileEncryption';
@@ -35,6 +35,17 @@ export class WrongPasswordError extends Error {
   constructor(message = 'Incorrect password') {
     super(message);
     this.name = 'WrongPasswordError';
+  }
+}
+
+/** Only for passwords the server can't check completely. The rest of the password matched. */
+export class NothingOpensError extends Error {
+  constructor() {
+    super(
+      'This password does not open any of your documents. Check it carefully, especially the end. ' +
+        'If you are sure it is right, contact support@legacyshield.eu.'
+    );
+    this.name = 'NothingOpensError';
   }
 }
 
@@ -75,12 +86,17 @@ async function toVaultKeys(masterKey: RawKey, emergencyKeyRef: string | null): P
 /** bcrypt, which checks version 1 passwords, ignores everything after 72 bytes. */
 const isTooLongToCheck = (password: string) => new TextEncoder().encode(password).length >= 72;
 
+/** Stands for an IV that was never saved. No key opens such a document, so it proves nothing. */
+const MISSING_IV = '__MISSING_IV__';
+
 /** How much of the vault a version 1 master key opens. */
 async function tryLegacyKey(raw: RawKey, emergencyKeyEncrypted: string | null) {
   const masterKey = await importAesKey(raw);
   const { files } = await filesApi.listFileKeys();
   const opened = await Promise.all(
-    files.map((file) => canOpenFileKey(file.ownerEncryptedKey, file.ownerIV, masterKey))
+    files
+      .filter((file) => file.ownerIV !== MISSING_IV)
+      .map((file) => canOpenFileKey(file.ownerEncryptedKey, file.ownerIV, masterKey))
   );
   if (emergencyKeyEncrypted) opened.push((await openEmergencyKey(emergencyKeyEncrypted, masterKey)) !== null);
   return { all: opened.every(Boolean), some: opened.some(Boolean), empty: opened.length === 0 };
@@ -98,15 +114,10 @@ async function openLegacyVault(
   const raw = await deriveLegacyKey(password, data.salt);
   const keys = await toVaultKeys(raw, data.emergencyKeyEncrypted);
 
-  let keyConfirmed: true | undefined;
-  if (isTooLongToCheck(password)) {
-    // The server can't tell if the end was mistyped, but our key can. Every document
-    // must open: a single one may have been uploaded after the same typo.
-    const opens = await tryLegacyKey(raw, data.emergencyKeyEncrypted);
-    if (!opens.empty && !opens.some) throw new WrongPasswordError();
-    if (opens.empty || !opens.all) return keys; // Stays on version 1
-    keyConfirmed = true;
-  }
+  // The server can't tell if the end of a very long password was mistyped, but our key
+  // can. Every document must open: a single one may have been uploaded after the same typo.
+  const opens = isTooLongToCheck(password) ? await tryLegacyKey(raw, data.emergencyKeyEncrypted) : null;
+  const keyConfirmed = opens?.all && !opens.empty ? true : undefined;
 
   try {
     await authApi.upgrade({ password, keyConfirmed, keys: await protectKey('account', password, raw) });
@@ -114,6 +125,10 @@ async function openLegacyVault(
     if (isApiError(err, 'INVALID_CREDENTIALS')) throw new WrongPasswordError();
     // Another tab or device was faster: use its keys.
     if (isApiError(err, 'ALREADY_UPGRADED')) return openVault(password, await authApi.getKeys());
+    if (isApiError(err, 'KEY_NOT_CONFIRMED')) {
+      if (opens && !opens.empty && !opens.some) throw new NothingOpensError();
+      return keys; // Stays on version 1
+    }
     if (!passwordChecked) throw err;
     // Signing in still works the old way. Try again next time.
     console.error('Account upgrade failed', err);
@@ -155,6 +170,7 @@ export async function signIn(
   const finish = async (session: SessionResponse): Promise<SignedIn> => {
     try {
       setAccessToken(session.accessToken);
+      setExpectedUser(session.user.id);
       return {
         session,
         keys: await openVault(password, session, { wrappingKey: derived?.wrappingKey, passwordChecked: true }),
@@ -162,6 +178,7 @@ export async function signIn(
     } catch (err) {
       await authApi.logout().catch(() => {});
       setAccessToken(null);
+      setExpectedUser(null);
       throw err;
     }
   };
@@ -182,6 +199,7 @@ export async function register(email: string, password: string, referralCode?: s
   const session = await authApi.login(email, { loginKey: keys.loginKey });
   if ('requiresTwoFactor' in session) throw new Error('Unexpected login response');
   setAccessToken(session.accessToken);
+  setExpectedUser(session.user.id);
   return { session, keys: await toVaultKeys(masterKey, null) };
 }
 

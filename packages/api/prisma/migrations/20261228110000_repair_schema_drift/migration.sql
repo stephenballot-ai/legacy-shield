@@ -14,7 +14,7 @@ UPDATE "User" SET "keyDerivationSalt" =
 WHERE "keyDerivationSalt" IS NULL;
 ALTER TABLE "User" ALTER COLUMN "keyDerivationSalt" SET NOT NULL;
 
--- These documents were stored without their IV and can't be opened.
+-- The owner can't open these documents: the IV of their key was never saved.
 UPDATE "File" SET "ownerIV" = '__MISSING_IV__' WHERE "ownerIV" IS NULL;
 ALTER TABLE "File" ALTER COLUMN "ownerIV" SET NOT NULL;
 

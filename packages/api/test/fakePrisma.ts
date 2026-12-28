@@ -13,11 +13,19 @@ const DEFAULTS: Record<string, () => Row> = {
   file: () => ({ deletedAt: null, emergencyEncryptedKey: null, emergencyIV: null }),
 };
 
+/** Case-insensitive equals is ILIKE in Postgres: _ and % are wildcards unless escaped. */
+const ilike = (value: string, pattern: string) => {
+  const regex = pattern.replace(/\\([\s\S])|([%_])|([\s\S])/g, (_all, escaped, wildcard, plain) =>
+    wildcard ? (wildcard === '%' ? '[\\s\\S]*' : '[\\s\\S]') : (escaped ?? plain).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  );
+  return new RegExp(`^${regex}$`, 'i').test(value);
+};
+
 const matches = (row: Row, where: Where = {}): boolean =>
   Object.entries(where).every(([key, want]) => {
     if (want === undefined) return true;
     if (want === null || typeof want !== 'object') return (row[key] ?? null) === want;
-    if ('equals' in want) return String(row[key]).toLowerCase() === String(want.equals).toLowerCase();
+    if ('equals' in want) return ilike(String(row[key]), want.equals);
     if ('not' in want) return row[key] !== want.not;
     if ('in' in want) return want.in.includes(row[key]);
     throw new Error(`fakePrisma: unsupported filter on ${key}`);
@@ -72,9 +80,26 @@ const tables = {
   auditLog: table('auditLog'), managedAgent: table('managedAgent'), emergencyContact: table('emergencyContact'),
 };
 
+const transaction = { ...tables, $queryRaw: async () => [] };
+let queue: Promise<unknown> = Promise.resolve();
+
 export const prisma = {
   ...tables,
-  $transaction: async <T>(action: (tx: typeof tables) => Promise<T>) => action(tables),
+  /** One at a time, and undone if it fails. */
+  $transaction: <T>(action: (tx: typeof transaction) => Promise<T>): Promise<T> => {
+    const run = async () => {
+      const before = Object.values(tables).map(({ rows }) => rows.map((row) => ({ ...row })));
+      try {
+        return await action(transaction);
+      } catch (err) {
+        Object.values(tables).forEach(({ rows }, i) => rows.splice(0, rows.length, ...before[i]));
+        throw err;
+      }
+    };
+    const result = queue.then(run);
+    queue = result.catch(() => {});
+    return result;
+  },
 };
 
 export const clearTables = () => Object.values(tables).forEach(({ rows }) => rows.splice(0));

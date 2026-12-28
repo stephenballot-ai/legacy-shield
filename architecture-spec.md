@@ -496,6 +496,9 @@ legacy-shield-vault-eu (bucket in Germany)
 
 ## 4. Security Architecture
 
+> Key derivation, sign-in and emergency access changed in December 2026. Where this
+> section differs, [docs/account-keys.md](docs/account-keys.md) is right.
+
 ### 4.1 Encryption Design
 
 #### 4.1.1 Key Derivation Flow

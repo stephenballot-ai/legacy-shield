@@ -1,8 +1,12 @@
 /** @jest-environment node */
-import { changePassword, isSameKey, register, sealEmergencyKey, signIn, unlock, WrongPasswordError, type SignedIn } from './account';
+import {
+  changePassword, deleteAccount, isSameKey, NothingOpensError, register, sealEmergencyKey, signIn, unlock, WrongPasswordError,
+  type SignedIn,
+} from './account';
 import { authApi, type SessionResponse, type UnlockData } from './api/auth';
 import { ApiError } from './api/client';
 import { filesApi } from './api/files';
+import { deleteAccount as deleteAccountRequest } from './api/users';
 import { encryptFile } from './crypto/fileEncryption';
 import { deriveLegacyKey, importAesKey, protectKey, randomKey } from './crypto/protectedKey';
 
@@ -13,6 +17,7 @@ jest.mock('./api/auth', () => ({
   },
 }));
 jest.mock('./api/files', () => ({ filesApi: { listFileKeys: jest.fn() } }));
+jest.mock('./api/users', () => ({ deleteAccount: jest.fn() }));
 
 const api = jest.mocked(authApi);
 const EMAIL = 'someone@example.com';
@@ -28,7 +33,7 @@ const apiError = (status: number, code: string) => new ApiError(status, code);
 /** A document as the server stores it, uploaded after typing this password. */
 async function documentMadeWith(password: string) {
   const { ownerEncryptedKey, ownerIV } = await encryptFile(new File(['x'], 'x'), await legacyKey(password));
-  return { id: 'x', filename: 'x', ownerEncryptedKey, ownerIV };
+  return { id: 'x', filename: 'x', ownerEncryptedKey, ownerIV, emergencyEncryptedKey: null, emergencyIV: null };
 }
 
 beforeEach(() => {
@@ -103,6 +108,11 @@ describe('signIn', () => {
     const typo = `${LONG}x`;
     const signInWith = async (password: string, madeWith: string[]) => {
       jest.mocked(filesApi.listFileKeys).mockResolvedValue({ files: await Promise.all(madeWith.map(documentMadeWith)) });
+      // As the server does: the part it can check is right
+      api.upgrade.mockImplementation(async ({ keyConfirmed }) => {
+        if (!keyConfirmed) throw apiError(400, 'KEY_NOT_CONFIRMED');
+        return { success: true };
+      });
       await signIn(EMAIL, password);
       return api.upgrade.mock.calls.map(([data]) => data.keyConfirmed);
     };
@@ -112,17 +122,32 @@ describe('signIn', () => {
     });
 
     it('refuses a mistyped end that opens nothing, and signs out', async () => {
-      await expect(signInWith(typo, [LONG])).rejects.toThrow(WrongPasswordError);
+      await expect(signInWith(typo, [LONG])).rejects.toThrow(NothingOpensError);
       expect(api.logout).toHaveBeenCalled();
-      expect(api.upgrade).not.toHaveBeenCalled();
+      expect(api.upgrade.mock.calls.every(([data]) => !data.keyConfirmed)).toBe(true);
     });
 
     it('does not upgrade to a typo that was used for a document before', async () => {
-      expect(await signInWith(typo, [typo, LONG])).toEqual([]);
+      expect(await signInWith(typo, [typo, LONG])).toEqual([undefined]);
     });
 
     it('does not upgrade without documents to check', async () => {
-      expect(await signInWith(LONG, [])).toEqual([]);
+      expect(await signInWith(LONG, [])).toEqual([undefined]);
+    });
+
+    it('still signs in when the only document was already broken', async () => {
+      const broken = { ...(await documentMadeWith(LONG)), ownerIV: '__MISSING_IV__' };
+      jest.mocked(filesApi.listFileKeys).mockResolvedValue({ files: [broken] });
+      api.upgrade.mockRejectedValue(apiError(400, 'KEY_NOT_CONFIRMED'));
+      const result = (await signIn(EMAIL, LONG)) as SignedIn;
+      expect(await isSameKey(result.keys.masterKey, await legacyKey(LONG))).toBe(true);
+    });
+
+    it('does not unlock an empty vault with a wrong password', async () => {
+      jest.mocked(filesApi.listFileKeys).mockResolvedValue({ files: [] });
+      api.getKeys.mockResolvedValue(legacy());
+      api.upgrade.mockRejectedValue(apiError(401, 'INVALID_CREDENTIALS'));
+      await expect(unlock(LONG)).rejects.toThrow(WrongPasswordError);
     });
   });
 });
@@ -176,10 +201,30 @@ describe('changePassword', () => {
     await expect(unlock(PASSWORD)).rejects.toThrow(WrongPasswordError);
   });
 
+  it('keeps the master key of an account that is still on version 1', async () => {
+    api.getKeys.mockResolvedValue(legacy());
+    await changePassword(PASSWORD, 'Another password 2');
+
+    const sent = api.changePassword.mock.calls[0][0] as { password: string; keys: Awaited<ReturnType<typeof protectKey>> };
+    expect(sent.password).toBe(PASSWORD);
+    expect(JSON.stringify(sent)).not.toContain('Another password 2');
+    api.getKeys.mockResolvedValue({ ...sent.keys, authVersion: 2, emergencyKeyEncrypted: null });
+    expect(await isSameKey((await unlock('Another password 2')).masterKey, await legacyKey(PASSWORD))).toBe(true);
+  });
+
   it('changes nothing if the current password is wrong', async () => {
     const keys = await protectKey('account', PASSWORD, randomKey());
     api.getKeys.mockResolvedValue({ ...keys, authVersion: 2, emergencyKeyEncrypted: null });
     await expect(changePassword('Wrong password 1', 'Another password 2')).rejects.toThrow(WrongPasswordError);
     expect(api.changePassword).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteAccount', () => {
+  it('sends no password for a version 2 account', async () => {
+    const keys = await protectKey('account', PASSWORD, randomKey());
+    api.getKeys.mockResolvedValue({ ...keys, authVersion: 2, emergencyKeyEncrypted: null });
+    await deleteAccount(PASSWORD, 'DELETE MY ACCOUNT');
+    expect(deleteAccountRequest).toHaveBeenCalledWith({ loginKey: keys.loginKey }, 'DELETE MY ACCOUNT');
   });
 });

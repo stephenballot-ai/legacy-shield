@@ -11,6 +11,9 @@ export const setupEmergencyAccessSchema = z.object({
     fileId: z.string(),
     emergencyEncryptedKey: z.string().regex(/^[A-Za-z0-9+/]{64}$/),
     emergencyIV: z.string().regex(/^[A-Za-z0-9+/]{16}$/),
+    /** Only if the owner's copy was broken, and repaired from the emergency copy */
+    ownerEncryptedKey: z.string().regex(/^[A-Za-z0-9+/]{64}$/).optional(),
+    ownerIV: z.string().regex(/^[A-Za-z0-9+/]{16}$/).optional(),
   })),
   /** Documents the owner could not open, so contacts can't either */
   skippedFileIds: z.array(z.string()),

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { logger } from '../utils/logger';
 import { authenticate, noStore, requireHumanOwner, requireOwner } from '../middleware/auth';
-import { PAGE_OUT_OF_DATE } from '../services/accountKeys';
+import { PAGE_OUT_OF_DATE, emergencyVersion } from '../services/accountKeys';
 import { validate } from '../middleware/validation';
 import { uploadFileSchema, updateFileSchema, listFilesQuerySchema } from './files.validation';
 import { FILE_SIZE_LIMITS } from '@legacy-shield/shared';
@@ -12,7 +12,7 @@ import {
   updateFile,
   deleteFile,
   listFileKeys,
-  checkEmergencyKeyRef,
+  StaleKeysError,
   TierLimitError,
 } from '../services/file';
 import { uploadObjectStream, downloadObjectStream, getStorageKey } from '../lib/s3';
@@ -63,28 +63,11 @@ router.get('/', async (req: Request, res: Response) => {
 // ============================================================================
 router.post('/upload', requireOwner, validate(uploadFileSchema), async (req: Request, res: Response) => {
   try {
-    const { emergencyKeyRef, ...upload } = req.body;
-    if (req.user!.sessionType === 'OWNER') {
-      const problem = await checkEmergencyKeyRef(req.user!.userId, emergencyKeyRef);
-      if (problem === 'PAGE_OUT_OF_DATE') {
-        res.status(400).json(PAGE_OUT_OF_DATE);
-        return;
-      }
-      if (problem === 'KEYS_CHANGED') {
-        res.status(409).json({
-          error: {
-            code: problem,
-            message: 'Emergency access was changed on another tab or device. Reload this page, unlock your vault and upload again.',
-          },
-        });
-        return;
-      }
-    }
-
     const result = await uploadFile({
       userId: req.user!.userId,
       tier: req.user!.tier,
-      ...upload,
+      ...req.body,
+      sessionType: req.user!.sessionType,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
     });
@@ -102,6 +85,19 @@ router.post('/upload', requireOwner, validate(uploadFileSchema), async (req: Req
       res.status(403).json({
         error: { code: err.code, message: err.message },
       });
+      return;
+    }
+    if (err instanceof StaleKeysError) {
+      if (err.code === 'PAGE_OUT_OF_DATE') {
+        res.status(400).json(PAGE_OUT_OF_DATE);
+      } else {
+        res.status(409).json({
+          error: {
+            code: err.code,
+            message: 'Emergency access was changed on another tab or device. Reload this page, unlock your vault and upload again.',
+          },
+        });
+      }
       return;
     }
     logger.error('File upload failed:', err);
@@ -297,6 +293,12 @@ router.patch('/:id/emergency-key', requireHumanOwner, async (req: Request, res: 
     }
 
     const { prisma } = await import('../lib/prisma');
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.userId } });
+    if (emergencyVersion(user) === 2) {
+      res.status(400).json(PAGE_OUT_OF_DATE);
+      return;
+    }
+
     const file = await prisma.file.findFirst({
       where: { id: req.params.id, userId: req.user!.userId, deletedAt: null },
     });

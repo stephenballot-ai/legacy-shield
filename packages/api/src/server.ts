@@ -251,7 +251,7 @@ app.get('/.well-known/agent.json', (_req: Request, res: Response) => {
         rateLimit: '5 per hour per IP',
       },
     },
-    capabilities: ['encrypted-storage', 'file-management', 'emergency-access', 'heartbeat'],
+    capabilities: ['encrypted-storage', 'file-management', 'heartbeat'],
     mcp: 'https://api.legacyshield.eu/.well-known/mcp.json',
     dataResidency: 'EU (Hetzner, Germany — European-owned infrastructure)',
     encryption: 'AES-256-GCM, zero-knowledge (server never sees plaintext)',

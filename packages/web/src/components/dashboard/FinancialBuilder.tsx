@@ -5,8 +5,7 @@ import { X, Plus, Trash2, ShieldCheck, Download } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useCryptoStore } from '@/store/cryptoStore';
 import { useFilesStore } from '@/store/filesStore';
-import { encryptFile } from '@/lib/crypto/fileEncryption';
-import { filesApi } from '@/lib/api/files';
+import { encryptAndUpload } from '@/lib/upload';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -30,7 +29,6 @@ export function FinancialBuilder({ open, onClose }: FinancialBuilderProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   
   const masterKey = useCryptoStore((s) => s.masterKey);
-  const emergencyKey = useCryptoStore((s) => s.emergencyKey);
   const addFile = useFilesStore((s) => s.addFile);
 
   const addEntry = () => {
@@ -83,22 +81,7 @@ export function FinancialBuilder({ open, onClose }: FinancialBuilderProps) {
       const pdfBlob = doc.output('blob');
       const file = new File([pdfBlob], 'financial-overview.pdf', { type: 'application/pdf' });
 
-      const encrypted = await encryptFile(file, masterKey, emergencyKey || undefined);
-
-      const { fileId, uploadUrl } = await filesApi.uploadFile({
-        filename: file.name,
-        fileSizeBytes: file.size,
-        mimeType: file.type,
-        category: 'FINANCIAL',
-        ownerEncryptedKey: encrypted.ownerEncryptedKey,
-        ownerIV: encrypted.ownerIV,
-        emergencyEncryptedKey: encrypted.emergencyEncryptedKey || null,
-        emergencyIV: encrypted.emergencyIV || null,
-        iv: encrypted.iv,
-        authTag: encrypted.authTag,
-      });
-
-      await filesApi.uploadToPresignedUrl(uploadUrl, encrypted.encryptedBlob, fileId);
+      const { fileId } = await encryptAndUpload(file, { category: 'FINANCIAL' });
 
       addFile({
         id: fileId,

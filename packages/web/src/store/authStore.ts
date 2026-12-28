@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import type { User } from '@legacy-shield/shared';
 import { register, signIn, type SignedIn } from '@/lib/account';
 import { authApi } from '@/lib/api/auth';
-import { setAccessToken, setOnAuthExpired } from '@/lib/api/client';
+import { setAccessToken, setExpectedUser, setOnAuthExpired } from '@/lib/api/client';
 import { useCryptoStore } from './cryptoStore';
 
 interface AuthState {
@@ -41,6 +41,9 @@ const loadUser = (): User | null => {
 };
 
 const SIGNED_OUT = { user: null, isAuthenticated: false, finishWithCode: null };
+
+// After a reload
+setExpectedUser(loadUser()?.id ?? null);
 
 export const useAuthStore = create<AuthState>((set, get) => {
   /** Run something that signs in, and keep the keys and user it returns. */
@@ -86,6 +89,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         // ignore - clear local state anyway
       }
       setAccessToken(null);
+      setExpectedUser(null);
       useCryptoStore.getState().clearKeys();
       persistUser(null);
       set(SIGNED_OUT);
@@ -110,6 +114,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     clearAuth: () => {
       setAccessToken(null);
+      setExpectedUser(null);
       useCryptoStore.getState().clearKeys();
       persistUser(null);
       set(SIGNED_OUT);

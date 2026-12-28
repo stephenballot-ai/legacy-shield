@@ -112,7 +112,7 @@
       "points": {
         "keys": {
           "title": "Jij Hebt de Sleutels",
-          "desc": "Je encryptiesleutel wordt afgeleid van je wachtwoord en verlaat nooit je apparaat. We slaan het niet op, we zien het niet en we kunnen het niet resetten."
+          "desc": "Je wachtwoord blijft in je browser en beschermt je encryptiesleutel. Wij bewaren die sleutel alleen versleuteld en kunnen je wachtwoord niet resetten."
         },
         "infra": {
           "title": "Soevereine Infrastructuur",
@@ -309,8 +309,8 @@
         "desc": "Als we ooit besluiten LegacyShield te sluiten, krijg je minstens 90 dagen de tijd om je data te exporteren."
       },
       "point2": {
-        "title": "Exporttool altijd beschikbaar",
-        "desc": "Download alles met één klik. Je bestanden, je contacten, je instellingen — alles."
+        "title": "Altijd te downloaden",
+        "desc": "Je kunt elk document zelf downloaden, ontsleuteld en in het oorspronkelijke formaat."
       },
       "point3": {
         "title": "Jouw sleutels, jouw bestanden",

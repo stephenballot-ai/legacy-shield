@@ -89,13 +89,13 @@ Dropbox is a great file-syncing tool. But it was never designed to protect your 
 
 Here's exactly what happens when you store a document with LegacyShield:
 
-1. **Key derivation**: Your master password is turned into an encryption key using Argon2id — a memory-hard key derivation function that resists brute-force attacks
+1. **Key derivation**: Your password is turned into a key with PBKDF2 and 600,000 rounds, which makes guessing slow. That key protects your encryption key. The password itself stays in your browser
 2. **Local encryption**: Your file is encrypted in your browser using AES-256-GCM, which provides both confidentiality and integrity
 3. **Encrypted upload**: Only the encrypted data is sent to our servers
-4. **Storage**: We store the encrypted blob. We never see the key, the original file, or even the file name
+4. **Storage**: We store the encrypted blob. We never see your key or the original file. We do see details such as the file name and size
 5. **Decryption**: When you (or your authorized emergency contact) need the file, it's downloaded and decrypted locally in the browser
 
-At no point does unencrypted data exist on our servers.
+At no point does your unencrypted document exist on our servers.
 
 ## The Bottom Line
 

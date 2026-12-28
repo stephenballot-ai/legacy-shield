@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { useCryptoStore } from '@/store/cryptoStore';
-import { unlock, WrongPasswordError } from '@/lib/account';
+import { NothingOpensError, unlock, WrongPasswordError } from '@/lib/account';
 import { Lock } from 'lucide-react';
 
 interface PasswordPromptProps {
@@ -31,7 +31,9 @@ export function PasswordPrompt({ onUnlocked }: PasswordPromptProps) {
       setError(
         err instanceof WrongPasswordError
           ? 'Incorrect password. Please try again.'
-          : 'Could not unlock your vault. Please try again.'
+          : err instanceof NothingOpensError
+            ? err.message
+            : 'Could not unlock your vault. Please try again.'
       );
     } finally {
       setLoading(false);

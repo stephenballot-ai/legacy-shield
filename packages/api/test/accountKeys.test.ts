@@ -154,6 +154,13 @@ describe('login', () => {
     await legacyUser({ email: 'Some.One@Gmail.com' });
     await post('/auth/login', { email: 'some.one@gmail.com', password: PASSWORD }).expect(200);
   });
+
+  it('does not take an underscore for any other character', async () => {
+    await register('jan.devries@example.com');
+    const { keys } = await register('jan_devries@example.com');
+    expect((await post('/auth/prelogin', { email: 'jan_devries@example.com' })).body.loginSalt).toBe(keys.loginSalt);
+    expect(prisma.user.rows).toHaveLength(2);
+  });
 });
 
 describe('upgrade', () => {
@@ -213,10 +220,44 @@ describe('password change', () => {
     expect(user().wrappedMasterKey).toBe(keys.wrappedKey);
   });
 
+  it('lets only one of two simultaneous changes win', async () => {
+    const { keys: old, token } = await register();
+    const [a, b] = [newKeys(), newKeys()];
+    const tries = await Promise.all([a, b].map((keys) => post('/auth/password/change', { loginKey: old.loginKey, keys }, token)));
+    expect(tries.map((r) => r.status).sort()).toEqual([200, 409]);
+    const winner = tries[0].status === 200 ? a : b;
+    expect(user().wrappedMasterKey).toBe(winner.wrappedKey);
+    await post('/auth/login', { email: EMAIL, loginKey: winner.loginKey }).expect(200);
+  });
+
   it('refuses a page that still sends the passwords', async () => {
     const { token } = await register();
     const res = await post('/auth/password/change', { currentPassword: 'a', newPassword: 'b' }, token).expect(400);
     expect(res.body.error.code).toBe('PAGE_OUT_OF_DATE');
+  });
+});
+
+describe('other things that need the password', () => {
+  it('disables 2FA only with the right secret', async () => {
+    const { keys, token } = await register();
+    user().twoFactorEnabled = true;
+    await post('/auth/2fa/disable', { loginKey: hex() }, token).expect(401);
+    await post('/auth/2fa/disable', {}, token).expect(401);
+    expect(user().twoFactorEnabled).toBe(true);
+    await post('/auth/2fa/disable', { loginKey: keys.loginKey }, token).expect(200);
+    expect(user().twoFactorEnabled).toBe(false);
+  });
+
+  it('deletes an account only with the right secret', async () => {
+    const { keys, token } = await register();
+    const del = (body: object) =>
+      request(app).delete('/users/me').set('Authorization', `Bearer ${token}`).send({ confirmation: 'DELETE MY ACCOUNT', ...body });
+    await del({}).expect(401);
+    await del({ loginKey: hex() }).expect(401);
+    await del({ password: PASSWORD }).expect(401);
+    expect(prisma.user.rows).toHaveLength(1);
+    await del({ loginKey: keys.loginKey }).expect(200);
+    expect(prisma.user.rows).toHaveLength(0);
   });
 });
 
@@ -234,7 +275,8 @@ describe('agents', () => {
     for (const [method, path] of [
       ['get', '/auth/keys'], ['post', '/auth/upgrade'], ['post', '/auth/password/change'], ['post', '/auth/2fa/setup'],
       ['post', '/auth/2fa/confirm'], ['post', '/auth/2fa/disable'], ['post', '/auth/recovery/generate-codes'],
-      ['post', '/emergency-access/setup'], ['get', '/files/keys'], ['patch', '/users/me'], ['delete', '/users/me'],
+      ['post', '/emergency-access/setup'], ['get', '/emergency-access/status'], ['get', '/emergency-access/contacts'],
+      ['post', '/emergency-access/contacts'], ['delete', '/emergency-access/contacts/1'], ['get', '/files/keys'], ['patch', '/users/me'], ['delete', '/users/me'],
     ] as const) {
       expect([path, (await call(method, path)).status]).toEqual([path, 403]);
     }
@@ -262,6 +304,39 @@ describe('emergency access', () => {
     await post('/emergency-access/validate', { ownerEmail: EMAIL, loginKey: hex() }).expect(401);
     const opened = await post('/emergency-access/validate', { ownerEmail: EMAIL, loginKey: setup.keys.loginKey }).expect(200);
     expect(opened.body).toMatchObject({ wrappedKey: setup.keys.wrappedKey });
+  });
+
+  it('saves nothing if one document fails', async () => {
+    const { token } = await register();
+    const ids = [];
+    for (let i = 0; i < 2; i++) ids.push((await prisma.file.create({ data: { userId: user().id, emergencyEncryptedKey: 'old' } })).id);
+    const original = prisma.file.update;
+    const update = jest.spyOn(prisma.file, 'update').mockImplementationOnce(original).mockRejectedValueOnce(new Error('disk full'));
+
+    await post('/emergency-access/setup', { keys: newKeys(), emergencyKeyEncrypted: sealed(), fileKeys: ids.map(fileKey), skippedFileIds: [] }, token).expect(500);
+    update.mockRestore();
+    expect(prisma.file.rows.map((f) => f.emergencyEncryptedKey)).toEqual(['old', 'old']);
+    expect(user().emergencyKeyEncrypted).toBeNull();
+  });
+
+  it("repairs the owner's copy of a key when asked", async () => {
+    const { token } = await register();
+    const file = await prisma.file.create({ data: { userId: user().id, ownerEncryptedKey: 'broken', ownerIV: 'broken' } });
+    const repaired = { ...fileKey(file.id), ownerEncryptedKey: base64(48), ownerIV: base64(12) };
+    await post('/emergency-access/setup', { keys: newKeys(), emergencyKeyEncrypted: sealed(), fileKeys: [repaired], skippedFileIds: [] }, token).expect(200);
+    expect(prisma.file.rows[0]).toMatchObject({ ownerEncryptedKey: repaired.ownerEncryptedKey, ownerIV: repaired.ownerIV });
+  });
+
+  it('opens the vault with emergency access when the owner has two accounts', async () => {
+    const { keys, token } = await register('john.smith@gmail.com');
+    const setup = newKeys();
+    await post('/emergency-access/setup', { keys: setup, emergencyKeyEncrypted: sealed(), fileKeys: [], skippedFileIds: [] }, token).expect(200);
+    user().email = 'john.smith@gmail.com'; // As stored before emails were normalised
+    await prisma.user.create({ data: { ...user(), id: 'second', email: 'johnsmith@gmail.com', emergencyKeyEncrypted: null } });
+    expect(keys).toBeDefined();
+    for (const ownerEmail of ['john.smith@gmail.com', 'John.Smith@Gmail.com']) {
+      await post('/emergency-access/validate', { ownerEmail, loginKey: setup.loginKey }).expect(200);
+    }
   });
 
   it("cannot touch another account's documents", async () => {
@@ -318,6 +393,17 @@ describe('upload', () => {
       expect((await post('/files/upload', { ...file, emergencyKeyRef }, token).expect(409)).body.error.code).toBe('KEYS_CHANGED');
     }
     await post('/files/upload', { ...file, emergencyKeyRef: 'current' }, token).expect(201);
+  });
+
+  it('refuses pages from before version 2 when only emergency access was upgraded', async () => {
+    await legacyUser({ emergencyKeyEncrypted: 'key', emergencyLoginKeyHash: 'hash' });
+    const token = await signIn({ password: PASSWORD });
+    const { id } = await prisma.file.create({ data: { userId: user().id } });
+    expect((await post('/files/upload', file, token).expect(400)).body.error.code).toBe('PAGE_OUT_OF_DATE');
+    const patch = await request(app).patch(`/files/${id}/emergency-key`).set('Authorization', `Bearer ${token}`)
+      .send({ emergencyEncryptedKey: 'old', emergencyIV: 'old' }).expect(400);
+    expect(patch.body.error.code).toBe('PAGE_OUT_OF_DATE');
+    expect(prisma.file.rows[0].emergencyEncryptedKey).toBeNull();
   });
 
   it('refuses pages from before version 2, but only for upgraded accounts', async () => {

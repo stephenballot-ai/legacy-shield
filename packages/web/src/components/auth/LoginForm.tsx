@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { useAuthStore } from '@/store/authStore';
-import { WrongPasswordError } from '@/lib/account';
+import { NothingOpensError, WrongPasswordError } from '@/lib/account';
 import { ApiError } from '@/lib/api/client';
 import { useTranslations } from 'next-intl';
 
@@ -47,6 +47,8 @@ export function LoginForm({ onTwoFactor, onSuccess }: LoginFormProps) {
     } catch (err) {
       if (err instanceof WrongPasswordError) {
         setError('Invalid email or password');
+      } else if (err instanceof NothingOpensError) {
+        setError(err.message);
       } else if (err instanceof ApiError) {
         setError(err.code === 'INVALID_CREDENTIALS' ? 'Invalid email or password' : err.message);
       } else {

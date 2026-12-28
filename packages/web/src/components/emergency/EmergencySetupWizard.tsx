@@ -11,7 +11,8 @@ import { EmergencyInstructions } from './EmergencyInstructions';
 import { PasswordPrompt } from '@/components/auth/PasswordPrompt';
 import { useCryptoStore } from '@/store/cryptoStore';
 import { useAuthStore } from '@/store/authStore';
-import { isCurrentPhrase, MIN_PHRASE_LENGTH, setUpEmergencyAccess } from '@/lib/emergency';
+import { isCurrentPhrase, MIN_PHRASE_LENGTH, prepareEmergencyAccess, type PreparedSetup } from '@/lib/emergency';
+import { ConnectionError } from '@/lib/api/client';
 import { emergencyAccessApi, type EmergencyAccessStatus } from '@/lib/api/emergencyAccess';
 import { Check, ChevronLeft, ChevronRight, Key, Lock, Users, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -36,7 +37,8 @@ export function EmergencySetupWizard({ status, onComplete }: EmergencySetupWizar
 
   const [encrypting, setEncrypting] = useState(false);
   const [encryptError, setEncryptError] = useState<string | null>(null);
-  const [skipped, setSkipped] = useState<string[]>([]);
+  /** Waiting for the owner to agree that some documents are left out */
+  const [incomplete, setIncomplete] = useState<PreparedSetup | null>(null);
   /** Whether contacts can keep using the phrase they have. Null if they never had one, or we can't tell */
   const [samePhrase, setSamePhrase] = useState<boolean | null>(null);
 
@@ -70,12 +72,23 @@ export function EmergencySetupWizard({ status, onComplete }: EmergencySetupWizar
     setEncrypting(true);
     setEncryptError(null);
     try {
-      const setup = await setUpEmergencyAccess(phrase, masterKey);
-      useCryptoStore.getState().setKeys(setup.keys);
-      setSkipped(setup.skipped);
+      const { emergencyKey } = useCryptoStore.getState();
+      const setup = incomplete ?? (await prepareEmergencyAccess(phrase, { masterKey, emergencyKey }));
+      if (setup.skipped.length > 0 && !incomplete) {
+        setIncomplete(setup);
+        return;
+      }
+      setIncomplete(null);
+      useCryptoStore.getState().setKeys(await setup.save());
       setStep(hasContacts ? 3 : 2);
     } catch (err) {
-      setEncryptError(err instanceof Error ? err.message : 'Failed to set up emergency access');
+      setEncryptError(
+        err instanceof ConnectionError
+          ? 'We lost the connection. Your new phrase may or may not be active. Try again, so that you know which phrase works.'
+          : err instanceof Error
+            ? err.message
+            : 'Failed to set up emergency access'
+      );
     } finally {
       setEncrypting(false);
     }
@@ -182,13 +195,20 @@ export function EmergencySetupWizard({ status, onComplete }: EmergencySetupWizar
               <span className="text-sm text-fg-muted">Encrypting…</span>
             </div>
           )}
+          {incomplete && (
+            <Alert variant="error">
+              Your contacts will not be able to open these documents, because your own key does not open them:{' '}
+              {incomplete.skipped.join(', ')}. If your contacts can open them now, download them that way first.
+              If you still have the originals, you can upload them again.
+            </Alert>
+          )}
           {encryptError && <Alert variant="error">{encryptError}</Alert>}
           <div className="flex justify-between">
-            <Button variant="secondary" onClick={() => setStep(0)} disabled={encrypting}>
+            <Button variant="secondary" onClick={() => { setIncomplete(null); setStep(0); }} disabled={encrypting}>
               <ChevronLeft className="h-4 w-4 mr-1" /> Back
             </Button>
             <Button onClick={handleEncrypt} isLoading={encrypting}>
-              {encryptError ? 'Retry' : 'Encrypt Documents'} <ChevronRight className="h-4 w-4 ml-1" />
+              {incomplete ? 'Continue without them' : encryptError ? 'Retry' : 'Encrypt Documents'} <ChevronRight className="h-4 w-4 ml-1" />
             </Button>
           </div>
         </div>
@@ -237,13 +257,6 @@ export function EmergencySetupWizard({ status, onComplete }: EmergencySetupWizar
             <Alert variant="warning">
               {status?.isSetUp && 'This is a new phrase. The one your contacts have no longer works. '}
               Remember: share the unlock phrase verbally or in a sealed envelope — never digitally.
-            </Alert>
-          )}
-
-          {skipped.length > 0 && (
-            <Alert variant="error">
-              Your contacts cannot open these documents, because your own key does not open them either:{' '}
-              {skipped.join(', ')}. Upload them again if you still have the originals.
             </Alert>
           )}
 

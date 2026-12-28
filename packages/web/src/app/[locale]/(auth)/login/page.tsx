@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { TwoFactorInput } from '@/components/auth/TwoFactorInput';
 import { useAuthStore } from '@/store/authStore';
+import { NothingOpensError } from '@/lib/account';
 import { ApiError } from '@/lib/api/client';
 
 import { useTranslations } from 'next-intl';
@@ -28,6 +29,8 @@ export default function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.code === 'INVALID_TWO_FACTOR_CODE' ? 'Invalid code' : err.message);
+      } else if (err instanceof NothingOpensError) {
+        setError(err.message);
       } else {
         setError('Verification failed');
       }

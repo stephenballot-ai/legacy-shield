@@ -3,7 +3,6 @@
  */
 
 import type { File as LSFile, FileCategory } from '@legacy-shield/shared';
-import { useCryptoStore } from '@/store/cryptoStore';
 import { api } from './client';
 
 interface ListFilesParams {
@@ -35,6 +34,8 @@ interface UploadFileParams {
   emergencyIV?: string | null;
   iv: string;
   authTag: string;
+  /** Which emergency key was used. The server refuses the upload if it is not the current one */
+  emergencyKeyRef: string | null;
 }
 
 interface UploadFileResponse {
@@ -55,12 +56,14 @@ interface GetFileResponse {
   authTag: string;
 }
 
-/** The key of one document, encrypted with the master key */
+/** The key of one document, encrypted with the master key and the emergency key */
 export interface FileKey {
   id: string;
   filename: string;
   ownerEncryptedKey: string;
   ownerIV: string;
+  emergencyEncryptedKey: string | null;
+  emergencyIV: string | null;
 }
 
 interface UpdateFileParams {
@@ -85,12 +88,8 @@ export const filesApi = {
     return api.get<ListFilesResponse>(`/files${qs ? `?${qs}` : ''}`);
   },
 
-  /** The server refuses the upload if emergency access changed since this tab unlocked the vault. */
   uploadFile: (metadata: UploadFileParams) =>
-    api.post<UploadFileResponse>('/files/upload', {
-      ...metadata,
-      emergencyKeyRef: useCryptoStore.getState().emergencyKeyRef,
-    }),
+    api.post<UploadFileResponse>('/files/upload', metadata),
 
   listFileKeys: () => api.get<{ files: FileKey[] }>('/files/keys'),
 

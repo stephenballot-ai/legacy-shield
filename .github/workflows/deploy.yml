@@ -31,8 +31,8 @@ jobs:
             # says so itself.
             set -o pipefail
             cd /opt/legacyshield/app
-            git fetch origin main && git reset --hard origin/main
-            npm ci --workspace=@legacy-shield/web --workspace=@legacy-shield/api --workspace=@legacy-shield/shared
+            git fetch origin main && git reset --hard origin/main || exit 1
+            npm ci --workspace=@legacy-shield/web --workspace=@legacy-shield/api --workspace=@legacy-shield/shared || exit 1
 
             # API & DB
             cd /opt/legacyshield
@@ -63,19 +63,26 @@ jobs:
             # Migrate with the new image before the new version starts. If this
             # fails, the deploy stops here and the old version keeps running.
             # Migrations must therefore work with the previous version too.
-            compose run --rm -T --no-deps api npx prisma migrate deploy < /dev/null || {
+            # This log is public, so leave out lines that quote database rows.
+            compose run --rm -T --no-deps api npx prisma migrate deploy < /dev/null 2>&1 \
+              | grep -avE 'Failing row|Key \(|detail:' || {
+              docker tag legacyshield-api:previous legacyshield-api:latest
               echo "✗ Migration failed. The previous version is still running."
+              echo "  Later deploys will fail too. See 'If a migration fails' in docs/account-keys.md"
               exit 1
             }
 
-            compose up -d api ls-legacy-minio || exit 1
-
             restore_previous() {
+              # Error lines only, without emails and IP addresses: this log is public.
+              docker logs --tail 300 legacyshield-api-1 2>&1 | grep -aiE 'error|missing|refusing' | tail -15 \
+                | sed -E 's/[^ "]+@[^ "]+/<email>/g; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g' | cut -c1-300
               echo "Going back to the previous API version…"
               docker tag legacyshield-api:previous legacyshield-api:latest
               compose up -d --no-build api
               exit 1
             }
+
+            compose up -d api ls-legacy-minio || restore_previous
 
             # ----- API storage gate -----
             # Poll the public storage probe until it reports reachable: true,
@@ -91,7 +98,6 @@ jobs:
               fi
               if [ "$i" = "12" ]; then
                 echo "✗ Storage NOT reachable after 60s. Last response: $body"
-                docker logs --tail 80 legacyshield-api-1 || true
                 restore_previous
               fi
               sleep 5
@@ -103,7 +109,6 @@ jobs:
               -d '{"email":"deploy-check@legacyshield.eu"}' \
               https://api.legacyshield.eu/api/v1/auth/prelogin | grep -q '"authVersion"' || {
               echo "✗ Sign-in is not working"
-              docker logs --tail 80 legacyshield-api-1 || true
               restore_previous
             }
             echo "✓ Sign-in works"
@@ -114,7 +119,7 @@ jobs:
             # all 650+ every deploy (that's what overran the timeout). Wipe
             # everything else for a clean standalone output.
             find .next -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} + 2>/dev/null || true
-            NEXT_PUBLIC_API_URL=https://api.legacyshield.eu npm run build
+            NEXT_PUBLIC_API_URL=https://api.legacyshield.eu npm run build || exit 1
 
             # Prepare Standalone output
             mkdir -p .next/standalone/packages/web/.next

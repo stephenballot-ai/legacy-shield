@@ -21,6 +21,24 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+/**
+ * Whose session this tab belongs to. The refresh cookie is shared by all tabs, so
+ * someone else may have signed in since. Their vault must not get our keys.
+ */
+let expectedUserId: string | null = null;
+
+export function setExpectedUser(userId: string | null) {
+  expectedUserId = userId;
+}
+
+function userIdOf(token: string): string | null {
+  try {
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).userId ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function getAccessToken(): string | null {
   return accessToken;
 }
@@ -38,6 +56,14 @@ export class ApiError extends Error {
   }
 }
 
+/** We don't know whether the request arrived. */
+export class ConnectionError extends Error {
+  constructor() {
+    super('Could not reach LegacyShield. Check your connection and try again.');
+    this.name = 'ConnectionError';
+  }
+}
+
 async function refreshAccessToken(): Promise<string | null> {
   try {
     const res = await fetch(`${BASE_URL}/auth/refresh`, {
@@ -49,7 +75,7 @@ async function refreshAccessToken(): Promise<string | null> {
       return null;
     }
     const data = await res.json();
-    accessToken = data.accessToken;
+    accessToken = expectedUserId && userIdOf(data.accessToken) !== expectedUserId ? null : data.accessToken;
     return accessToken;
   } catch {
     accessToken = null;
@@ -88,11 +114,12 @@ async function request<T>(
     headers['Authorization'] = `Bearer ${accessToken}`;
   }
 
-  let res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
+  const send = () =>
+    fetch(`${BASE_URL}${path}`, { ...options, headers, credentials: 'include' }).catch(() => {
+      throw new ConnectionError();
+    });
+
+  let res = await send();
 
   // Auto-refresh on 401
   if (res.status === 401 && !(await isWrongSecret(res))) {
@@ -104,11 +131,7 @@ async function request<T>(
 
     if (newToken) {
       headers['Authorization'] = `Bearer ${newToken}`;
-      res = await fetch(`${BASE_URL}${path}`, {
-        ...options,
-        headers,
-        credentials: 'include',
-      });
+      res = await send();
     } else {
       // Refresh failed — session expired, force logout
       onAuthExpired?.();

@@ -98,7 +98,7 @@
       "points": {
         "keys": {
           "title": "Tú tienes las llaves",
-          "desc": "Tu llave de cifrado se deriva de tu contraseña y nunca sale de tu dispositivo. No la guardamos, no la vemos."
+          "desc": "Tu contraseña se queda en tu navegador y protege tu clave de cifrado. Solo guardamos esa clave cifrada."
         },
         "infra": {
           "title": "Infraestructura Soberana",
@@ -216,8 +216,8 @@
         "desc": "Si alguna vez decidimos cerrar LegacyShield, te daremos al menos 90 días para exportar tus datos."
       },
       "point2": {
-        "title": "Herramienta de exportación siempre disponible",
-        "desc": "Descarga todo con un clic. Tus archivos, tus contactos, tu configuración — todo."
+        "title": "Descarga cuando quieras",
+        "desc": "Puedes descargar tú mismo cada documento, descifrado y en su formato original."
       },
       "point3": {
         "title": "Tus claves, tus archivos",

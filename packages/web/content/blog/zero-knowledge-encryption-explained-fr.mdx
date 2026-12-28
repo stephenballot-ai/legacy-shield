@@ -82,13 +82,13 @@ Dropbox est un excellent outil de synchronisation de fichiers. Mais il n'a jamai
 
 Voici exactement ce qui se passe quand vous stockez un document avec LegacyShield :
 
-1. **Dérivation de clé** : Votre mot de passe maître est transformé en clé de chiffrement via Argon2id — une fonction de dérivation de clé gourmande en mémoire qui résiste aux attaques par force brute
+1. **Dérivation de clé** : Votre mot de passe est transformé en clé avec PBKDF2 et 600 000 itérations, ce qui ralentit les tentatives de le deviner. Cette clé protège votre clé de chiffrement. Le mot de passe lui-même reste dans votre navigateur
 2. **Chiffrement local** : Votre fichier est chiffré dans votre navigateur avec AES-256-GCM, assurant à la fois confidentialité et intégrité
 3. **Téléchargement chiffré** : Seules les données chiffrées sont envoyées à nos serveurs
-4. **Stockage** : Nous stockons le bloc chiffré. Nous ne voyons jamais la clé, le fichier original, ni même le nom du fichier
+4. **Stockage** : Nous stockons le bloc chiffré. Nous ne voyons jamais votre clé ni le fichier original. Nous voyons en revanche des informations comme le nom et la taille du fichier
 5. **Déchiffrement** : Quand vous (ou votre contact d'urgence autorisé) avez besoin du fichier, il est téléchargé et déchiffré localement dans le navigateur
 
-À aucun moment des données non chiffrées n'existent sur nos serveurs.
+À aucun moment votre document non chiffré ne se trouve sur nos serveurs.
 
 ## En résumé
 

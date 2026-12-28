@@ -2,8 +2,8 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger';
 import rateLimit from 'express-rate-limit';
 import { preloginLimiter } from '../middleware/rateLimit';
-import { authenticate, noStore, requireHumanOwner, requireOwner } from '../middleware/auth';
-import { PAGE_OUT_OF_DATE } from '../services/accountKeys';
+import { authenticate, noStore, requireHumanOwner } from '../middleware/auth';
+import { PAGE_OUT_OF_DATE, emergencyVersion } from '../services/accountKeys';
 import { validate } from '../middleware/validation';
 import {
   setupEmergencyAccessSchema,
@@ -15,7 +15,6 @@ import {
 import {
   setupEmergencyAccess,
   emergencyPrelogin,
-  emergencyVersion,
   validateEmergencyPhrase,
   addEmergencyContact,
   listEmergencyContacts,
@@ -44,7 +43,7 @@ const emergencyValidateLimiter = rateLimit({
 // ============================================================================
 // GET /emergency-access/status — Check if emergency access is set up
 // ============================================================================
-router.get('/status', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.get('/status', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const user = await (await import('../lib/prisma')).prisma.user.findUnique({
       where: { id: req.user!.userId },
@@ -70,7 +69,7 @@ router.get('/status', authenticate, requireOwner, async (req: Request, res: Resp
       contactCount: user._count.emergencyContacts,
       setupAt: version ? user.updatedAt.toISOString() : null,
       // Lets the owner check that a phrase is the one their contacts already have
-      ...(version === 1 && req.user!.sessionType === 'OWNER' ? { emergencyKeySalt: user.emergencyKeySalt } : {}),
+      ...(version === 1 ? { emergencyKeySalt: user.emergencyKeySalt } : {}),
     });
   } catch (err) {
     logger.error('Failed to get emergency access status:', err);
@@ -173,7 +172,7 @@ router.post('/validate', emergencyValidateLimiter, validate(validateEmergencyPhr
 // ============================================================================
 // GET /emergency-access/contacts — List contacts
 // ============================================================================
-router.get('/contacts', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.get('/contacts', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const contacts = await listEmergencyContacts(req.user!.userId);
     res.json({ contacts });
@@ -188,7 +187,7 @@ router.get('/contacts', authenticate, requireOwner, async (req: Request, res: Re
 // ============================================================================
 // POST /emergency-access/contacts — Add contact
 // ============================================================================
-router.post('/contacts', authenticate, requireOwner, validate(createContactSchema), async (req: Request, res: Response) => {
+router.post('/contacts', authenticate, requireHumanOwner, validate(createContactSchema), async (req: Request, res: Response) => {
   try {
     const user = await (await import('../lib/prisma')).prisma.user.findUnique({
       where: { id: req.user!.userId },
@@ -231,7 +230,7 @@ router.post('/contacts', authenticate, requireOwner, validate(createContactSchem
 // ============================================================================
 // PATCH /emergency-access/contacts/:id — Update contact
 // ============================================================================
-router.patch('/contacts/:id', authenticate, requireOwner, validate(updateContactSchema), async (req: Request, res: Response) => {
+router.patch('/contacts/:id', authenticate, requireHumanOwner, validate(updateContactSchema), async (req: Request, res: Response) => {
   try {
     const result = await updateEmergencyContact(
       req.params.id,
@@ -259,7 +258,7 @@ router.patch('/contacts/:id', authenticate, requireOwner, validate(updateContact
 // ============================================================================
 // DELETE /emergency-access/contacts/:id — Delete contact
 // ============================================================================
-router.delete('/contacts/:id', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.delete('/contacts/:id', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const result = await deleteEmergencyContact(
       req.params.id,

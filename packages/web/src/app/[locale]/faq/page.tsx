@@ -13,7 +13,7 @@ const faqs = [
   },
   {
     q: 'What does "zero-knowledge encryption" mean?',
-    a: 'Your files are encrypted on your device before they ever leave your browser. The key to them is protected with your password, which stays in your browser: we only receive a login key made from it. So we can\u2019t open your documents, even if a court orders us to. Accounts from before December 2026 switch to this the next time they sign in.',
+    a: 'Your files are encrypted on your device before they ever leave your browser. The key to them is protected with your password, which stays in your browser: we only receive a login key made from it. So we can\u2019t open your documents, even if a court orders us to. Accounts from before December 2026 switch to this the next time they sign in, and unlock phrases from before then once you set them again.',
   },
   {
     q: 'Can I reset my password if I forget it?',
