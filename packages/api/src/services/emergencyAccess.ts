@@ -1,14 +1,12 @@
 import crypto from 'crypto';
+import type { User } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { createSession, logAudit } from './auth';
+import type { SetupEmergencyAccess } from '../routes/emergencyAccess.validation';
+import { findUserByEmail, preloginAnswer, verifySecret } from './accountKeys';
+import { createSession, hashPassword, logAudit } from './auth';
 import { sendEmergencyContactNotification, sendVaultAccessNotification } from '../lib/email';
 
 const EMERGENCY_CONTACT_LIMITS = { FREE: 1, PRO: 5 } as const;
-const EMERGENCY_PHRASE_SCRYPT_N = 1 << 14; // Reduced from 15 to fit in memory
-const EMERGENCY_PHRASE_SCRYPT_R = 8;
-const EMERGENCY_PHRASE_SCRYPT_P = 1;
-const EMERGENCY_PHRASE_SALT_BYTES = 16;
-const EMERGENCY_PHRASE_KEY_LEN = 32;
 
 function toBase64Sha256(value: string): string {
   return crypto.createHash('sha256').update(value, 'utf8').digest('base64');
@@ -20,24 +18,7 @@ function timingSafeEqualUtf8(a: string, b: string): boolean {
   return aBuf.length === bBuf.length && crypto.timingSafeEqual(aBuf, bBuf);
 }
 
-function deriveEmergencyPhraseVerifier(phrase: string): string {
-  const salt = crypto.randomBytes(EMERGENCY_PHRASE_SALT_BYTES);
-  const key = crypto.scryptSync(phrase, salt, EMERGENCY_PHRASE_KEY_LEN, {
-    N: EMERGENCY_PHRASE_SCRYPT_N,
-    r: EMERGENCY_PHRASE_SCRYPT_R,
-    p: EMERGENCY_PHRASE_SCRYPT_P,
-  });
-
-  return [
-    'scrypt',
-    String(EMERGENCY_PHRASE_SCRYPT_N),
-    String(EMERGENCY_PHRASE_SCRYPT_R),
-    String(EMERGENCY_PHRASE_SCRYPT_P),
-    salt.toString('hex'),
-    key.toString('hex'),
-  ].join('$');
-}
-
+/** Version 1 only: checks the phrase itself. */
 function verifyEmergencyPhrase(storedVerifier: string, providedPhrase: string): boolean {
   if (storedVerifier.startsWith('scrypt$')) {
     const parts = storedVerifier.split('$');
@@ -69,24 +50,64 @@ function verifyEmergencyPhrase(storedVerifier: string, providedPhrase: string): 
 }
 
 // ============================================================================
+// VERSIONS — See docs/account-keys.md
+// ============================================================================
+
+/** Which way emergency access was set up. Null if it was not. */
+export function emergencyVersion(user: Pick<User, 'emergencyKeyEncrypted' | 'emergencyPhraseHash' | 'emergencyLoginKeyHash'>): 1 | 2 | null {
+  if (!user.emergencyKeyEncrypted) return null;
+  if (user.emergencyPhraseHash) return 1;
+  return user.emergencyLoginKeyHash ? 2 : null;
+}
+
+// ============================================================================
 // SETUP EMERGENCY ACCESS
 // ============================================================================
 
+/**
+ * Save a new emergency key, together with the keys of all documents encrypted
+ * with it. Returns false if the documents changed in the meantime: a document
+ * left out would be closed to contacts without anyone noticing.
+ */
 export async function setupEmergencyAccess(
   userId: string,
-  data: { emergencyPhrase: string; emergencyKeyEncrypted: string; emergencyKeySalt: string },
+  data: SetupEmergencyAccess,
   context: { ipAddress?: string; userAgent?: string }
-) {
-  const emergencyPhraseVerifier = deriveEmergencyPhraseVerifier(data.emergencyPhrase);
+): Promise<boolean> {
+  const { keys, emergencyKeyEncrypted, fileKeys, skippedFileIds } = data;
+  const emergencyLoginKeyHash = await hashPassword(keys.loginKey);
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      emergencyPhraseHash: emergencyPhraseVerifier,
-      emergencyKeyEncrypted: data.emergencyKeyEncrypted,
-      emergencyKeySalt: data.emergencyKeySalt,
-    },
+  const saved = await prisma.$transaction(async (tx) => {
+    const files = await tx.file.findMany({ where: { userId, deletedAt: null }, select: { id: true } });
+    const expected = files.map((f) => f.id).sort();
+    const received = [...fileKeys.map((f) => f.fileId), ...skippedFileIds].sort();
+    if (expected.length !== received.length || expected.some((id, i) => id !== received[i])) return false;
+
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        emergencyKeyEncrypted,
+        emergencyKeySalt: keys.loginSalt,
+        emergencyKdfIterations: keys.kdfIterations,
+        emergencyLoginKeyHash,
+        emergencyWrappedKey: keys.wrappedKey,
+        emergencyWrappedKeyIv: keys.wrappedKeyIv,
+        emergencyPhraseHash: null, // Ends version 1
+      },
+    });
+    for (const { fileId, emergencyEncryptedKey, emergencyIV } of fileKeys) {
+      await tx.file.update({ where: { id: fileId }, data: { emergencyEncryptedKey, emergencyIV } });
+    }
+    // Copies made with an earlier emergency key can't be opened anymore
+    await tx.file.updateMany({
+      where: { id: { in: skippedFileIds } },
+      data: { emergencyEncryptedKey: null, emergencyIV: null },
+    });
+    // The old phrase stops working right away
+    await tx.session.deleteMany({ where: { userId, sessionType: 'EMERGENCY_CONTACT' } });
+    return true;
   });
+  if (!saved) return false;
 
   await logAudit({
     userId,
@@ -95,35 +116,37 @@ export async function setupEmergencyAccess(
     resourceId: userId,
     ipAddress: context.ipAddress,
     userAgent: context.userAgent,
+    metadata: { documents: fileKeys.length, skipped: skippedFileIds.length },
   });
-
-  return { success: true };
+  return true;
 }
 
 // ============================================================================
-// VALIDATE EMERGENCY PHRASE
+// SIGN IN WITH AN UNLOCK PHRASE
 // ============================================================================
+
+export async function emergencyPrelogin(ownerEmail: string) {
+  const user = await findUserByEmail(ownerEmail);
+  const version = user && emergencyVersion(user);
+  if (version === 1) return { authVersion: 1 };
+  return version === 2
+    ? preloginAnswer('emergency', ownerEmail, user?.emergencyKeySalt, user?.emergencyKdfIterations)
+    : preloginAnswer('emergency', ownerEmail);
+}
 
 export async function validateEmergencyPhrase(
   ownerEmail: string,
-  emergencyPhrase: string,
+  secret: { loginKey?: string; emergencyPhrase?: string },
   req: { ip?: string; headers: Record<string, string | string[] | undefined> }
-): Promise<{ accessToken: string; userId: string; emergencyKeyEncrypted: string; emergencyKeySalt: string } | null> {
-  const user = await prisma.user.findFirst({
-    where: {
-      email: ownerEmail.toLowerCase(),
-      emergencyPhraseHash: { not: null },
-      emergencyKeyEncrypted: { not: null },
-    },
-  });
+) {
+  const user = await findUserByEmail(ownerEmail);
+  const version = user && emergencyVersion(user);
+  if (version === 2 && !secret.loginKey) return 'PAGE_OUT_OF_DATE' as const;
 
-  if (!user) {
-    return null;
-  }
-
-  if (!user.emergencyPhraseHash || !verifyEmergencyPhrase(user.emergencyPhraseHash, emergencyPhrase)) {
-    return null;
-  }
+  const valid = version === 1
+    ? !!secret.emergencyPhrase && verifyEmergencyPhrase(user!.emergencyPhraseHash!, secret.emergencyPhrase)
+    : await verifySecret(secret.loginKey ?? '', version === 2 ? user!.emergencyLoginKeyHash : null);
+  if (!user || !valid) return null;
 
   // Create emergency session
   const { accessToken } = await createSession(user.id, 'EMERGENCY_CONTACT', req);
@@ -156,44 +179,9 @@ export async function validateEmergencyPhrase(
     accessDate: new Date(),
   }).catch((err) => console.error('[email] Vault access notification failed:', err));
 
-  return {
-    accessToken,
-    userId: user.id,
-    emergencyKeyEncrypted: user.emergencyKeyEncrypted!,
-    emergencyKeySalt: user.emergencyKeySalt!,
-  };
-}
-
-// ============================================================================
-// ROTATE EMERGENCY KEY
-// ============================================================================
-
-export async function rotateEmergencyKey(
-  userId: string,
-  data: { newEmergencyPhrase: string; newEmergencyKeyEncrypted: string; newEmergencyKeySalt: string },
-  context: { ipAddress?: string; userAgent?: string }
-) {
-  const emergencyPhraseVerifier = deriveEmergencyPhraseVerifier(data.newEmergencyPhrase);
-
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      emergencyPhraseHash: emergencyPhraseVerifier,
-      emergencyKeyEncrypted: data.newEmergencyKeyEncrypted,
-      emergencyKeySalt: data.newEmergencyKeySalt,
-    },
-  });
-
-  await logAudit({
-    userId,
-    action: 'EMERGENCY_KEY_ROTATED',
-    resourceType: 'user',
-    resourceId: userId,
-    ipAddress: context.ipAddress,
-    userAgent: context.userAgent,
-  });
-
-  return { success: true };
+  return version === 1
+    ? { accessToken, userId: user.id, emergencyKeySalt: user.emergencyKeySalt }
+    : { accessToken, userId: user.id, wrappedKey: user.emergencyWrappedKey, wrappedKeyIv: user.emergencyWrappedKeyIv };
 }
 
 // ============================================================================

@@ -83,7 +83,7 @@
     },
     "sentinelX": {
       "title": "La Sécurité sans Compromis",
-      "subtitle": "Propulsé par le moteur Sentinel-X, notre protocole de chiffrement garantit que même nous ne pouvons pas voir vos données. Vous seul détenez les clés."
+      "subtitle": "Propulsé par le moteur Sentinel-X, notre protocole de chiffrement garantit que même nous ne pouvons pas ouvrir vos documents. Vous seul détenez les clés."
     },
     "proof": {
       "title": "Nous ne pouvons pas voir vos fichiers. Littéralement.",
@@ -202,7 +202,7 @@
   "continuity": {
     "metadata": {
       "title": "Vos Données Vous Appartiennent — Promesse de Continuité et Sécurité LegacyShield",
-      "description": "Que se passe-t-il si LegacyShield ferme ? Vos données restent les vôtres. Le chiffrement à connaissance nulle signifie que nous ne détenons jamais vos clés."
+      "description": "Que se passe-t-il si LegacyShield ferme ? Vos données restent les vôtres. Le chiffrement à connaissance nulle signifie que nous ne pouvons pas ouvrir vos documents."
     },
     "hero": {
       "title": "Vos Données Vous Appartiennent. Toujours.",
@@ -221,7 +221,7 @@
       },
       "point3": {
         "title": "Vos clés, vos fichiers",
-        "desc": "Les clés de chiffrement sont dérivées de VOTRE mot de passe — nous ne les détenons jamais. Si nos serveurs disparaissent, vos fichiers sont des données chiffrées — mais vous pouvez toujours re-dériver la clé."
+        "desc": "Vos documents s'ouvrent avec votre mot de passe ou votre phrase de déverrouillage, et nous n'avons ni l'un ni l'autre. Les fichiers et les clés chiffrés sont sur nos serveurs : téléchargez donc avant une fermeture ce que vous voulez garder."
       },
       "point4": {
         "title": "Pas de verrouillage",
@@ -236,8 +236,8 @@
       "title": "Que se passe-t-il si vous êtes piratés ?",
       "intro": "Chaque entreprise est une cible potentielle. Voici ce qui se passe si quelqu'un pénètre nos serveurs.",
       "point1": {
-        "title": "Connaissance nulle = violation n'expose que des données chiffrées",
-        "desc": "Les attaquants trouveraient des données chiffrées sans signification. Sans votre mot de passe, ils ne peuvent rien déchiffrer."
+        "title": "Connaissance nulle : vos documents restent chiffrés",
+        "desc": "Les attaquants pourraient voir les données de compte et les noms de fichiers, mais pas le contenu de vos documents. Pour cela, il leur faut votre mot de passe ou votre phrase de déverrouillage."
       },
       "point2": {
         "title": "Aucune clé maître n'existe nulle part",
@@ -249,7 +249,7 @@
       },
       "point4": {
         "title": "Votre mot de passe ne quitte jamais votre appareil",
-        "desc": "Nous ne voyons jamais votre mot de passe. Il reste sur votre appareil et est utilisé pour dériver votre clé de chiffrement localement."
+        "desc": "Votre navigateur en tire une clé de connexion distincte, et nous ne recevons que celle-ci. Les comptes créés avant décembre 2026 passent à ce système à leur prochaine connexion."
       }
     },
     "privacyLaws": {
@@ -334,11 +334,11 @@
     },
     "zeroKnowledge": {
       "title": "Le Zero-Knowledge Va Plus Loin",
-      "subtitle": "Même en cas d’intrusion sur nos serveurs, les attaquants ne trouveraient que du bruit chiffré.",
+      "subtitle": "Même en cas d’intrusion sur nos serveurs, vos documents resteraient chiffrés.",
       "point1": "Nous ne pouvons pas lire vos fichiers. Pas « ne voulons pas » — ne pouvons pas.",
       "point2": "Aucun service américain ne touche jamais vos données non chiffrées.",
-      "point3": "Votre clé de chiffrement ne quitte jamais votre navigateur.",
-      "point4": "Même une intrusion serveur ne produit que des blobs chiffrés sans signification."
+      "point3": "Votre clé ne quitte votre navigateur que chiffrée avec votre mot de passe.",
+      "point4": "Nous voyons les données de compte, les noms et la taille des fichiers, mais pas leur contenu."
     },
     "honesty": {
       "title": "Ce Que Nous Ne Pouvons Pas Éviter",
@@ -355,7 +355,7 @@
       },
       "keyDerivation": {
         "label": "Dérivation de Clé",
-        "value": "Argon2id — votre mot de passe, votre appareil"
+        "value": "PBKDF2, 600 000 itérations — votre mot de passe, votre appareil"
       },
       "storage": {
         "label": "Stockage",

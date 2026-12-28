@@ -27,19 +27,20 @@ jobs:
           # with ISR/on-demand rendering if page count keeps climbing.
           command_timeout: "30m"
           script: |
-            # NOTE: deliberately not using `set -e` — prior deploys have been
-            # silently tolerating a prisma migrate warning ("DATABASE_URL not
-            # found" reading the host env, although migrations are also run
-            # inside the API container at startup). The storage gate below
-            # has its own explicit `exit 1`, which is what we actually need.
+            # NOTE: not using `set -e`, so every step that must stop the deploy
+            # says so itself.
             set -o pipefail
             cd /opt/legacyshield/app
             git fetch origin main && git reset --hard origin/main
             npm ci --workspace=@legacy-shield/web --workspace=@legacy-shield/api --workspace=@legacy-shield/shared
 
             # API & DB
-            cd packages/api && npx prisma migrate deploy
             cd /opt/legacyshield
+            compose() {
+              docker compose --env-file /opt/legacyshield/.env.prod \
+                -f docker-compose.prod.yml \
+                -f /opt/legacyshield/app/infrastructure/legacy-minio.compose.yml "$@"
+            }
 
             # One-time transition: if ls-legacy-minio exists as a free-standing
             # container (no compose project label), remove it so compose can
@@ -55,22 +56,26 @@ jobs:
               fi
             fi
 
-            docker compose \
-              --env-file /opt/legacyshield/.env.prod \
-              -f docker-compose.prod.yml \
-              -f /opt/legacyshield/app/infrastructure/legacy-minio.compose.yml \
-              up -d --build api ls-legacy-minio
+            # Keep the running version, to go back to if the new one fails below.
+            docker tag "$(docker inspect legacyshield-api-1 --format '{{.Image}}')" legacyshield-api:previous || exit 1
+            compose build api || exit 1
 
-            # Read-only. The `prisma migrate deploy` above fails on every deploy
-            # (no DATABASE_URL on the host), and some columns in schema.prisma have
-            # no migration. So show how the production database really compares.
-            echo "Database command at container startup:"
-            docker inspect legacyshield-api-1 --format '{{json .Config.Cmd}}{{json .Config.Entrypoint}}' \
-              | grep -oE 'prisma (migrate|db) [a-z -]+' || echo "(none)"
-            timeout 60 docker exec legacyshield-api-1 npx prisma migrate status || true
-            echo "SQL still needed for the database to match schema.prisma:"
-            timeout 60 docker exec legacyshield-api-1 sh -c \
-              'npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script' || true
+            # Migrate with the new image before the new version starts. If this
+            # fails, the deploy stops here and the old version keeps running.
+            # Migrations must therefore work with the previous version too.
+            compose run --rm -T --no-deps api npx prisma migrate deploy < /dev/null || {
+              echo "✗ Migration failed. The previous version is still running."
+              exit 1
+            }
+
+            compose up -d api ls-legacy-minio || exit 1
+
+            restore_previous() {
+              echo "Going back to the previous API version…"
+              docker tag legacyshield-api:previous legacyshield-api:latest
+              compose up -d --no-build api
+              exit 1
+            }
 
             # ----- API storage gate -----
             # Poll the public storage probe until it reports reachable: true,
@@ -87,10 +92,21 @@ jobs:
               if [ "$i" = "12" ]; then
                 echo "✗ Storage NOT reachable after 60s. Last response: $body"
                 docker logs --tail 80 legacyshield-api-1 || true
-                exit 1
+                restore_previous
               fi
               sleep 5
             done
+
+            # ----- API sign-in gate -----
+            # Reads an account, so it fails if the database and the code disagree.
+            curl -fsS --max-time 10 -H 'Content-Type: application/json' \
+              -d '{"email":"deploy-check@legacyshield.eu"}' \
+              https://api.legacyshield.eu/api/v1/auth/prelogin | grep -q '"authVersion"' || {
+              echo "✗ Sign-in is not working"
+              docker logs --tail 80 legacyshield-api-1 || true
+              restore_previous
+            }
+            echo "✓ Sign-in works"
 
             # Web (Standalone Build)
             cd /opt/legacyshield/app/packages/web

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { useAuthStore } from '@/store/authStore';
+import { WrongPasswordError } from '@/lib/account';
 import { ApiError } from '@/lib/api/client';
 import { useTranslations } from 'next-intl';
 
@@ -20,7 +21,7 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>;
 
 interface LoginFormProps {
-  onTwoFactor: (password: string) => void;
+  onTwoFactor: () => void;
   onSuccess: () => void;
 }
 
@@ -39,12 +40,14 @@ export function LoginForm({ onTwoFactor, onSuccess }: LoginFormProps) {
     try {
       const result = await login(data.email, data.password);
       if (result.requiresTwoFactor) {
-        onTwoFactor(data.password);
+        onTwoFactor();
       } else {
         onSuccess();
       }
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof WrongPasswordError) {
+        setError('Invalid email or password');
+      } else if (err instanceof ApiError) {
         setError(err.code === 'INVALID_CREDENTIALS' ? 'Invalid email or password' : err.message);
       } else {
         setError('Something went wrong. Please try again.');

@@ -2,6 +2,8 @@
  * Emergency Access API functions
  */
 
+import type { ProtectedKey, WrappedKey } from '../crypto/protectedKey';
+import type { Prelogin } from './auth';
 import { api } from './client';
 
 export interface EmergencyContact {
@@ -18,28 +20,19 @@ export interface EmergencyContact {
 }
 
 interface SetupEmergencyAccessParams {
-  emergencyPhrase: string;
+  keys: ProtectedKey;
   emergencyKeyEncrypted: string;
-  emergencyKeySalt: string;
+  fileKeys: Array<{ fileId: string; emergencyEncryptedKey: string; emergencyIV: string }>;
+  skippedFileIds: string[];
 }
 
-interface ValidateEmergencyPhraseResponse {
-  accessToken: string;
-  userId: string;
-  emergencyKeyEncrypted: string;
-  emergencyKeySalt: string;
-}
-
-interface RotateEmergencyKeyParams {
-  newEmergencyPhrase: string;
-  newEmergencyKeyEncrypted: string;
-  newEmergencyKeySalt: string;
-}
-
-interface EmergencyAccessStatus {
+export interface EmergencyAccessStatus {
   isSetUp: boolean;
+  /** In version 1 the server receives the unlock phrase, so the owner should set it again */
+  version: 1 | 2 | null;
   contactCount: number;
   setupAt: string | null;
+  emergencyKeySalt?: string; // Version 1
 }
 
 export const emergencyAccessApi = {
@@ -49,11 +42,16 @@ export const emergencyAccessApi = {
   setupEmergencyAccess: (params: SetupEmergencyAccessParams) =>
     api.post<{ success: boolean }>('/emergency-access/setup', params),
 
-  validateEmergencyPhrase: (ownerEmail: string, emergencyPhrase: string) =>
-    api.post<ValidateEmergencyPhraseResponse>('/emergency-access/validate', { ownerEmail, emergencyPhrase }),
+  prelogin: (ownerEmail: string) => api.post<Prelogin>('/emergency-access/prelogin', { ownerEmail }),
 
-  rotateEmergencyKey: (params: RotateEmergencyKeyParams) =>
-    api.post<{ success: boolean }>('/emergency-access/rotate-key', params),
+  signIn: (ownerEmail: string, loginKey: string) =>
+    api.post<{ accessToken: string } & WrappedKey>('/emergency-access/validate', { ownerEmail, loginKey }),
+
+  signInLegacy: (ownerEmail: string, emergencyPhrase: string) =>
+    api.post<{ accessToken: string; emergencyKeySalt: string }>('/emergency-access/validate', {
+      ownerEmail,
+      emergencyPhrase,
+    }),
 
   listContacts: () =>
     api.get<{ contacts: EmergencyContact[] }>('/emergency-access/contacts'),

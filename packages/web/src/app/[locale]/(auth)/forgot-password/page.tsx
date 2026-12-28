@@ -8,7 +8,7 @@ export default function ForgotPasswordPage() {
     {
       no: 'i.',
       title: 'Why we cannot reset your password.',
-      body: 'Your password derives a key that protects your files. The key only exists on your device. Without your password, your documents cannot be decrypted by anyone — including us.',
+      body: 'Your password protects the key to your files. We only store that key encrypted, so without your password we cannot open your documents, and neither can you.',
     },
     {
       no: 'ii.',
@@ -46,7 +46,7 @@ export default function ForgotPasswordPage() {
           You cannot reset your master password.
         </h1>
         <p className="mt-[var(--s-5)] text-[13px] leading-[var(--lh-loose)] text-fg-muted">
-          LegacyShield uses zero-knowledge encryption. We never see your password — by design.
+          LegacyShield uses zero-knowledge encryption. Your password stays in your browser, so we do not have it.
         </p>
       </div>
 

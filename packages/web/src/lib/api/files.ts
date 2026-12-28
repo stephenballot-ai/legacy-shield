@@ -3,6 +3,7 @@
  */
 
 import type { File as LSFile, FileCategory } from '@legacy-shield/shared';
+import { useCryptoStore } from '@/store/cryptoStore';
 import { api } from './client';
 
 interface ListFilesParams {
@@ -54,6 +55,14 @@ interface GetFileResponse {
   authTag: string;
 }
 
+/** The key of one document, encrypted with the master key */
+export interface FileKey {
+  id: string;
+  filename: string;
+  ownerEncryptedKey: string;
+  ownerIV: string;
+}
+
 interface UpdateFileParams {
   filename?: string;
   category?: FileCategory | null;
@@ -76,8 +85,14 @@ export const filesApi = {
     return api.get<ListFilesResponse>(`/files${qs ? `?${qs}` : ''}`);
   },
 
+  /** The server refuses the upload if emergency access changed since this tab unlocked the vault. */
   uploadFile: (metadata: UploadFileParams) =>
-    api.post<UploadFileResponse>('/files/upload', metadata),
+    api.post<UploadFileResponse>('/files/upload', {
+      ...metadata,
+      emergencyKeyRef: useCryptoStore.getState().emergencyKeyRef,
+    }),
+
+  listFileKeys: () => api.get<{ files: FileKey[] }>('/files/keys'),
 
   uploadToPresignedUrl: async (url: string, encryptedBlob: Blob, fileId?: string): Promise<void> => {
     // If fileId provided, use proxy endpoint with bearer auth + refresh-on-401.

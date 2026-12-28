@@ -67,6 +67,14 @@ export async function refreshToken(): Promise<string | null> {
   return refreshPromise;
 }
 
+/** A wrong password or code is not an expired session, so refreshing won't help. */
+const WRONG_SECRET = ['INVALID_CREDENTIALS', 'INVALID_TWO_FACTOR_CODE'];
+
+async function isWrongSecret(res: Response): Promise<boolean> {
+  const body = await res.clone().json().catch(() => null);
+  return WRONG_SECRET.includes(body?.error?.code);
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {}
@@ -87,7 +95,7 @@ async function request<T>(
   });
 
   // Auto-refresh on 401
-  if (res.status === 401) {
+  if (res.status === 401 && !(await isWrongSecret(res))) {
     if (!refreshPromise) {
       refreshPromise = refreshAccessToken();
     }
@@ -128,5 +136,6 @@ export const api = {
     request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PATCH', body: body ? JSON.stringify(body) : undefined }),
-  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  delete: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: 'DELETE', body: body ? JSON.stringify(body) : undefined }),
 };

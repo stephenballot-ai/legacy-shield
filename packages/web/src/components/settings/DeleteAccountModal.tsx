@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
-import { deleteAccount } from '@/lib/api/users';
+import { deleteAccount } from '@/lib/account';
 import { useAuthStore } from '@/store/authStore';
 import { AlertTriangle, X } from 'lucide-react';
 

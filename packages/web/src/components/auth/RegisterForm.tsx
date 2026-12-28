@@ -11,14 +11,11 @@ import { Alert } from '@/components/ui/Alert';
 import { PasswordStrengthIndicator } from '@/components/ui/PasswordStrengthIndicator';
 import { useAuthStore } from '@/store/authStore';
 import { ApiError } from '@/lib/api/client';
+import { passwordSchema } from '@/lib/utils/password';
 
 const schema = z.object({
   email: z.string().email('Enter a valid email'),
-  password: z.string()
-    .min(8, 'At least 8 characters')
-    .regex(/[a-z]/, 'Must contain a lowercase letter')
-    .regex(/[A-Z]/, 'Must contain an uppercase letter')
-    .regex(/[0-9]/, 'Must contain a number'),
+  password: passwordSchema,
   confirmPassword: z.string(),
 }).refine((d) => d.password === d.confirmPassword, {
   message: 'Passwords do not match',
@@ -28,7 +25,7 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>;
 
 interface RegisterFormProps {
-  onSuccess: (email: string, password: string, salt: string) => void;
+  onSuccess: () => void;
 }
 
 export function RegisterForm({ onSuccess }: RegisterFormProps) {
@@ -46,9 +43,9 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
     setError('');
     try {
       const refCode = typeof window !== 'undefined' ? localStorage.getItem('referralCode') : null;
-      const res = await registerUser(data.email, data.password, refCode || undefined);
+      await registerUser(data.email, data.password, refCode || undefined);
       if (typeof window !== 'undefined') localStorage.removeItem('referralCode');
-      onSuccess(data.email, data.password, res.salt);
+      onSuccess();
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.code === 'RESOURCE_ALREADY_EXISTS') {

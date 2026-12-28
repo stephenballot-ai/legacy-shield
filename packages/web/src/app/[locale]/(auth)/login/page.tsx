@@ -15,19 +15,15 @@ export default function LoginPage() {
   const t = useTranslations('auth.login');
   const router = useRouter();
   const [step, setStep] = useState<'login' | '2fa'>('login');
-  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const { verifyTwoFactor, isLoading } = useAuthStore();
 
-  const handleTwoFactor = (pwd: string) => {
-    setPassword(pwd);
-    setStep('2fa');
-  };
+  const handleTwoFactor = () => setStep('2fa');
 
   const handleVerify2FA = async (code: string) => {
     setError('');
     try {
-      await verifyTwoFactor(code, password);
+      await verifyTwoFactor(code);
       router.push('/dashboard');
     } catch (err) {
       if (err instanceof ApiError) {

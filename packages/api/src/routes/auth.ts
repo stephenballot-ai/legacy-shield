@@ -1,15 +1,24 @@
 import crypto from 'crypto';
-import { Router, Request, Response } from 'express';
-import { validate, registerSchema, loginSchema, twoFactorSchema, verifyEmailSchema, changePasswordSchema, recoveryCodeSchema } from '../middleware/validation';
-import { loginLimiter, registerLimiter } from '../middleware/rateLimit';
+import { Router, Request, Response, NextFunction } from 'express';
+import {
+  validate,
+  registerSchema,
+  preloginSchema,
+  loginSchema,
+  upgradeSchema,
+  twoFactorSchema,
+  verifyEmailSchema,
+  changePasswordSchema,
+  recoveryCodeSchema,
+} from '../middleware/validation';
+import { loginLimiter, preloginLimiter, registerLimiter } from '../middleware/rateLimit';
 import { normalizeEmail, isBlockedEmailDomain } from '../lib/emailHygiene';
-import { authenticate, requireOwner } from '../middleware/auth';
+import { authenticate, noStore, requireHumanOwner, requireOwner } from '../middleware/auth';
 import { prisma } from '../lib/prisma';
-import type { Prisma } from '@prisma/client';
+import type { User } from '@prisma/client';
 import { logger } from '../utils/logger';
 import {
   hashPassword,
-  verifyPassword,
   generateSalt,
   generateAccessToken,
   generateRefreshToken,
@@ -27,9 +36,82 @@ import {
   type TokenPayload,
   type TempTokenPayload,
 } from '../services/auth';
+import {
+  PAGE_OUT_OF_DATE,
+  accountKeyColumns,
+  findUserByEmail,
+  needsKeyConfirmation,
+  ownerSecretSchema,
+  preloginAnswer,
+  unlockData,
+  verifyOwner,
+  verifySecret,
+  type OwnerSecret,
+  type ProtectedKey,
+} from '../services/accountKeys';
 import { sendWelcomeChecklistEmail, sendVerificationEmail } from '../lib/email';
 
 const router = Router();
+router.use(noStore);
+
+/** Pages from before version 2 send these fields. */
+function rejectOldPages(...fields: string[]) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (fields.some((field) => req.body?.[field] !== undefined)) {
+      res.status(400).json(PAGE_OUT_OF_DATE);
+      return;
+    }
+    next();
+  };
+}
+
+const INVALID_PASSWORD = { error: { code: 'INVALID_CREDENTIALS', message: 'Incorrect password' } } as const;
+const KEY_NOT_CONFIRMED = {
+  error: {
+    code: 'KEY_NOT_CONFIRMED',
+    message: 'This password is too long for us to check completely. Nothing was changed.',
+  },
+} as const;
+
+/** Create an owner session and answer with everything the browser needs to open the vault. */
+async function startOwnerSession(user: User, req: Request, res: Response, metadata?: Record<string, unknown>): Promise<void> {
+  if (user.authVersion !== 2 && !user.keyDerivationSalt) {
+    res.status(500).json({
+      error: { code: 'ACCOUNT_CORRUPTED', message: 'Account key derivation salt is missing. Please contact support.' },
+    });
+    return;
+  }
+
+  const { accessToken, refreshToken } = await createSession(user.id, 'OWNER', req);
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await logAudit({
+    userId: user.id,
+    action: 'LOGIN',
+    resourceType: 'user',
+    resourceId: user.id,
+    ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
+    metadata,
+  });
+
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  });
+  res.json({
+    accessToken,
+    user: {
+      id: user.id,
+      email: user.email,
+      tier: user.tier,
+      emailVerified: user.emailVerified,
+      twoFactorEnabled: user.twoFactorEnabled,
+    },
+    ...unlockData(user),
+  });
+}
 
 function generateReferralCode(): string {
   return crypto.randomBytes(4).toString('hex'); // 8 alphanumeric chars
@@ -38,9 +120,9 @@ function generateReferralCode(): string {
 // ============================================================================
 // POST /auth/register
 // ============================================================================
-router.post('/register', registerLimiter, validate(registerSchema), async (req: Request, res: Response) => {
+router.post('/register', registerLimiter, rejectOldPages('password'), validate(registerSchema), async (req: Request, res: Response) => {
   try {
-    const { email: rawEmail, password, referralCode: refCode } = req.body as { email: string; password: string; referralCode?: string };
+    const { email: rawEmail, keys, referralCode: refCode } = req.body as { email: string; keys: ProtectedKey; referralCode?: string };
     const email = normalizeEmail(rawEmail);
 
     if (isBlockedEmailDomain(email)) {
@@ -52,7 +134,7 @@ router.post('/register', registerLimiter, validate(registerSchema), async (req: 
 
     // Check if user already exists (against normalized form so dot-permutation
     // and +suffix variants of the same gmail collide as expected)
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await findUserByEmail(rawEmail);
     if (existing) {
       res.status(409).json({
         error: { code: 'RESOURCE_ALREADY_EXISTS', message: 'An account with this email already exists' },
@@ -69,8 +151,6 @@ router.post('/register', registerLimiter, validate(registerSchema), async (req: 
       }
     }
 
-    const passwordHash = await hashPassword(password);
-    const keyDerivationSalt = generateSalt();
     const emailVerificationToken = generateEmailVerificationToken();
     const emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
@@ -82,8 +162,7 @@ router.post('/register', registerLimiter, validate(registerSchema), async (req: 
     const user = await prisma.user.create({
       data: {
         email,
-        passwordHash,
-        keyDerivationSalt: keyDerivationSalt,
+        ...(await accountKeyColumns(keys)),
         referralCode: generateReferralCode(),
         referredBy: referredBy ?? null,
         emailVerificationToken,
@@ -112,7 +191,6 @@ router.post('/register', registerLimiter, validate(registerSchema), async (req: 
 
     res.status(201).json({
       userId: user.id,
-      salt: keyDerivationSalt,
       message: 'Verification email sent',
     });
   } catch (err) {
@@ -209,31 +287,51 @@ router.post('/resend-verification', authenticate, requireOwner, async (req: Requ
 });
 
 // ============================================================================
-// POST /auth/login
+// POST /auth/prelogin — What the browser needs to derive its login key
+// ============================================================================
+router.post('/prelogin', preloginLimiter, validate(preloginSchema), async (req: Request, res: Response) => {
+  try {
+    const { email } = req.body as { email: string };
+    const user = await findUserByEmail(email);
+    if (user && user.authVersion !== 2) {
+      res.json({ authVersion: 1 });
+      return;
+    }
+    res.json(preloginAnswer('account', email, user?.loginSalt, user?.kdfIterations));
+  } catch (err) {
+    logger.error('Prelogin failed:', err);
+    res.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Login failed' },
+    });
+  }
+});
+
+// ============================================================================
+// POST /auth/login — With a login key, or the password for version 1 accounts
 // ============================================================================
 router.post('/login', loginLimiter, validate(loginSchema), async (req: Request, res: Response) => {
   try {
-    const { email: rawEmail, password } = req.body as { email: string; password: string };
-    const email = normalizeEmail(rawEmail);
+    const { email, ...secret } = req.body as { email: string } & OwnerSecret;
+    const user = await findUserByEmail(email);
 
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      res.status(401).json({
-        error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' },
-      });
+    if (user?.authVersion === 2 && !secret.loginKey) {
+      res.status(400).json(PAGE_OUT_OF_DATE);
       return;
     }
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
-      await logAudit({
-        userId: user.id,
-        action: 'LOGIN_FAILED',
-        resourceType: 'user',
-        resourceId: user.id,
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      });
+    // Takes equally long for an unknown email
+    const valid = user ? await verifyOwner(user, secret) : await verifySecret(secret.loginKey ?? secret.password ?? '', null);
+    if (!user || !valid) {
+      if (user) {
+        await logAudit({
+          userId: user.id,
+          action: 'LOGIN_FAILED',
+          resourceType: 'user',
+          resourceId: user.id,
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'],
+        });
+      }
       res.status(401).json({
         error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' },
       });
@@ -250,48 +348,7 @@ router.post('/login', loginLimiter, validate(loginSchema), async (req: Request, 
       return;
     }
 
-    // No 2FA — create session directly
-    const { accessToken, refreshToken } = await createSession(user.id, 'OWNER', req);
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
-
-    await logAudit({
-      userId: user.id,
-      action: 'LOGIN',
-      resourceType: 'user',
-      resourceId: user.id,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-
-    if (!user.keyDerivationSalt) {
-      res.status(500).json({
-        error: { code: 'ACCOUNT_CORRUPTED', message: 'Account key derivation salt is missing. Please contact support.' },
-      });
-      return;
-    }
-
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
-
-    res.json({
-      accessToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        tier: user.tier,
-        emailVerified: user.emailVerified,
-        twoFactorEnabled: user.twoFactorEnabled,
-      },
-      salt: user.keyDerivationSalt,
-    });
+    await startOwnerSession(user, req, res);
   } catch (err) {
     logger.error('Login failed:', err);
     res.status(500).json({
@@ -340,52 +397,70 @@ router.post('/login/2fa', loginLimiter, validate(twoFactorSchema), async (req: R
       return;
     }
 
-    const { accessToken, refreshToken } = await createSession(user.id, 'OWNER', req);
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
-
-    await logAudit({
-      userId: user.id,
-      action: 'LOGIN',
-      resourceType: 'user',
-      resourceId: user.id,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-      metadata: { twoFactor: true },
-    });
-
-    if (!user.keyDerivationSalt) {
-      res.status(500).json({
-        error: { code: 'ACCOUNT_CORRUPTED', message: 'Account key derivation salt is missing. Please contact support.' },
-      });
-      return;
-    }
-
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
-
-    res.json({
-      accessToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        tier: user.tier,
-        emailVerified: user.emailVerified,
-        twoFactorEnabled: user.twoFactorEnabled,
-      },
-      salt: user.keyDerivationSalt,
-    });
+    await startOwnerSession(user, req, res, { twoFactor: true });
   } catch (err) {
     logger.error('2FA verification failed:', err);
     res.status(500).json({
       error: { code: 'INTERNAL_ERROR', message: '2FA verification failed' },
+    });
+  }
+});
+
+// ============================================================================
+// GET /auth/keys — What the browser needs to unlock the vault again
+// ============================================================================
+router.get('/keys', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
+  try {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.userId } });
+    res.json(unlockData(user));
+  } catch (err) {
+    logger.error('Failed to get account keys:', err);
+    res.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to get account keys' },
+    });
+  }
+});
+
+// ============================================================================
+// POST /auth/upgrade — Move a version 1 account to version 2
+// ============================================================================
+router.post('/upgrade', authenticate, requireHumanOwner, validate(upgradeSchema), async (req: Request, res: Response) => {
+  try {
+    const { keys, ...secret } = req.body as { keys: ProtectedKey } & OwnerSecret;
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.userId } });
+
+    const alreadyUpgraded = () =>
+      res.status(409).json({
+        error: { code: 'ALREADY_UPGRADED', message: 'Your account was just updated. Please try again.' },
+      });
+
+    if (user.authVersion !== 1) {
+      alreadyUpgraded();
+      return;
+    }
+    if (!(await verifyOwner(user, secret))) {
+      res.status(401).json(INVALID_PASSWORD);
+      return;
+    }
+    if (needsKeyConfirmation(secret)) {
+      res.status(400).json(KEY_NOT_CONFIRMED);
+      return;
+    }
+
+    // Another tab or device may be doing the same: only one of them wins.
+    const { count } = await prisma.user.updateMany({
+      where: { id: user.id, authVersion: 1, passwordHash: user.passwordHash },
+      data: await accountKeyColumns(keys),
+    });
+    if (count === 0) {
+      alreadyUpgraded();
+      return;
+    }
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('Account upgrade failed:', err);
+    res.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Account upgrade failed' },
     });
   }
 });
@@ -497,109 +572,45 @@ router.post('/refresh', async (req: Request, res: Response) => {
 });
 
 // ============================================================================
-// POST /auth/password/change
+// POST /auth/password/change — The master key stays the same, protected by the new password
 // ============================================================================
-router.post('/password/change', authenticate, requireOwner, validate(changePasswordSchema), async (req: Request, res: Response) => {
+router.post('/password/change', authenticate, requireHumanOwner, rejectOldPages('currentPassword'), validate(changePasswordSchema), async (req: Request, res: Response) => {
   try {
-    const { currentPassword, newPassword, reencryptedKeys, newEmergencyKeyEncrypted } = req.body as {
-      currentPassword: string;
-      newPassword: string;
-      reencryptedKeys?: Array<{ fileId: string; ownerEncryptedKey: string; ownerIV: string }>;
-      newEmergencyKeyEncrypted?: string;
-    };
+    const { keys, ...secret } = req.body as { keys: ProtectedKey } & OwnerSecret;
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.userId } });
 
-    const user = await prisma.user.findUnique({ where: { id: req.user!.userId } });
-    if (!user) {
-      res.status(404).json({
-        error: { code: 'RESOURCE_NOT_FOUND', message: 'User not found' },
-      });
-      return;
-    }
-
-    const valid = await verifyPassword(currentPassword, user.passwordHash);
-    if (!valid) {
+    if (!(await verifyOwner(user, secret))) {
       res.status(401).json({
         error: { code: 'INVALID_CREDENTIALS', message: 'Current password is incorrect' },
       });
       return;
     }
+    if (needsKeyConfirmation(secret)) {
+      res.status(400).json(KEY_NOT_CONFIRMED);
+      return;
+    }
 
-    // Verify re-encrypted keys cover all user files exactly once (if any files exist)
-    const userFiles = await prisma.file.findMany({
-      where: { userId: user.id, deletedAt: null },
-      select: { id: true },
+    // Only if nobody changed the keys since we read them: the browser made the
+    // new keys from the old ones.
+    const { count } = await prisma.user.updateMany({
+      where: { id: user.id, authVersion: user.authVersion, wrappedMasterKey: user.wrappedMasterKey },
+      data: {
+        ...(await accountKeyColumns(keys)),
+        // These no longer match the password
+        passwordHash: '',
+        keyDerivationSalt: '',
+      },
     });
-    const expectedFileIds = new Set(userFiles.map((f: { id: string }) => f.id));
-
-    if (expectedFileIds.size > 0 && (!reencryptedKeys || reencryptedKeys.length !== expectedFileIds.size)) {
-      res.status(400).json({
-        error: {
-          code: 'INCOMPLETE_REENCRYPTION',
-          message: `Expected ${expectedFileIds.size} re-encrypted file keys but received ${reencryptedKeys?.length ?? 0}. Aborting to prevent data loss.`,
-        },
+    if (count === 0) {
+      res.status(409).json({
+        error: { code: 'KEYS_CHANGED', message: 'Your account was changed on another device. Please try again.' },
       });
       return;
     }
 
-    if (reencryptedKeys) {
-      const seen = new Set<string>();
-      for (const rk of reencryptedKeys) {
-        if (seen.has(rk.fileId)) {
-          res.status(400).json({
-            error: {
-              code: 'DUPLICATE_FILE_KEY',
-              message: 'Each file key can only be re-encrypted once per request.',
-            },
-          });
-          return;
-        }
-        seen.add(rk.fileId);
-        if (!expectedFileIds.has(rk.fileId)) {
-          res.status(400).json({
-            error: {
-              code: 'INVALID_FILE_KEY',
-              message: 'One or more file IDs do not belong to this account.',
-            },
-          });
-          return;
-        }
-      }
-    }
-
-    // Abort if emergency key exists but wasn't re-encrypted
-    if (user.emergencyKeyEncrypted && !newEmergencyKeyEncrypted) {
-      res.status(400).json({
-        error: {
-          code: 'MISSING_EMERGENCY_KEY',
-          message: 'Emergency key must be re-encrypted when changing password.',
-        },
-      });
-      return;
-    }
-
-    // Update everything in a single transaction
-    const newHash = await hashPassword(newPassword);
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      // Update password hash
-      await tx.user.update({
-        where: { id: user.id },
-        data: {
-          passwordHash: newHash,
-          ...(newEmergencyKeyEncrypted && user.emergencyKeyEncrypted
-            ? { emergencyKeyEncrypted: newEmergencyKeyEncrypted }
-            : {}),
-        },
-      });
-
-      // Update re-encrypted file keys
-      if (reencryptedKeys && reencryptedKeys.length > 0) {
-        for (const rk of reencryptedKeys) {
-          await tx.file.update({
-            where: { id: rk.fileId },
-            data: { ownerEncryptedKey: rk.ownerEncryptedKey, ownerIV: rk.ownerIV },
-          });
-        }
-      }
+    // Sign out everywhere else
+    await prisma.session.deleteMany({
+      where: { userId: user.id, sessionType: 'OWNER', id: { not: req.user!.sessionId } },
     });
 
     await logAudit({
@@ -609,10 +620,9 @@ router.post('/password/change', authenticate, requireOwner, validate(changePassw
       resourceId: user.id,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
-      metadata: { filesReencrypted: reencryptedKeys?.length ?? 0 },
     });
 
-    res.json({ success: true, salt: user.keyDerivationSalt });
+    res.json({ success: true });
   } catch (err) {
     logger.error('Password change failed:', err);
     res.status(500).json({
@@ -624,7 +634,7 @@ router.post('/password/change', authenticate, requireOwner, validate(changePassw
 // ============================================================================
 // POST /auth/2fa/setup — Generate TOTP secret + QR code
 // ============================================================================
-router.post('/2fa/setup', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.post('/2fa/setup', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: req.user!.userId } });
     if (!user) {
@@ -663,7 +673,7 @@ router.post('/2fa/setup', authenticate, requireOwner, async (req: Request, res: 
 // ============================================================================
 // POST /auth/2fa/confirm — Verify initial code and enable 2FA
 // ============================================================================
-router.post('/2fa/confirm', authenticate, requireOwner, validate(twoFactorSchema.pick({ code: true })), async (req: Request, res: Response) => {
+router.post('/2fa/confirm', authenticate, requireHumanOwner, validate(twoFactorSchema.pick({ code: true })), async (req: Request, res: Response) => {
   try {
     const { code } = req.body as { code: string };
 
@@ -709,16 +719,8 @@ router.post('/2fa/confirm', authenticate, requireOwner, validate(twoFactorSchema
 // ============================================================================
 // POST /auth/2fa/disable — Disable 2FA and clear secret
 // ============================================================================
-router.post('/2fa/disable', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.post('/2fa/disable', authenticate, requireHumanOwner, validate(ownerSecretSchema), async (req: Request, res: Response) => {
   try {
-    const { password } = req.body as { password: string };
-    if (!password) {
-      res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Password is required to disable 2FA' },
-      });
-      return;
-    }
-
     const user = await prisma.user.findUnique({ where: { id: req.user!.userId } });
     if (!user) {
       res.status(404).json({
@@ -727,11 +729,8 @@ router.post('/2fa/disable', authenticate, requireOwner, async (req: Request, res
       return;
     }
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
-      res.status(401).json({
-        error: { code: 'INVALID_CREDENTIALS', message: 'Incorrect password' },
-      });
+    if (!(await verifyOwner(user, req.body as OwnerSecret))) {
+      res.status(401).json(INVALID_PASSWORD);
       return;
     }
 
@@ -761,7 +760,7 @@ router.post('/2fa/disable', authenticate, requireOwner, async (req: Request, res
 // ============================================================================
 // POST /auth/recovery/generate-codes
 // ============================================================================
-router.post('/recovery/generate-codes', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.post('/recovery/generate-codes', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
     const { plainCodes, hashedCodes } = await generateRecoveryCodes();
 
@@ -784,10 +783,9 @@ router.post('/recovery/generate-codes', authenticate, requireOwner, async (req: 
 // ============================================================================
 router.post('/recovery/use-code', loginLimiter, validate(recoveryCodeSchema), async (req: Request, res: Response) => {
   try {
-    const { code, email: rawEmail } = req.body as { code: string; email: string };
-    const email = normalizeEmail(rawEmail);
+    const { code, email } = req.body as { code: string; email: string };
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await findUserByEmail(email);
     if (!user || user.recoveryCodes.length === 0) {
       res.status(401).json({
         error: { code: 'INVALID_CREDENTIALS', message: 'Invalid recovery code' },

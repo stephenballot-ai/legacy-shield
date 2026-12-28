@@ -89,7 +89,7 @@
     },
     "sentinelX": {
       "title": "Sicherheit ohne Kompromisse",
-      "subtitle": "Angetrieben von der Sentinel-X-Engine stellt unser Verschlüsselungsprotokoll sicher, dass selbst wir Ihre Daten nicht sehen können. Nur Sie halten die Schlüssel."
+      "subtitle": "Angetrieben von der Sentinel-X-Engine stellt unser Verschlüsselungsprotokoll sicher, dass selbst wir Ihre Dokumente nicht öffnen können. Nur Sie halten die Schlüssel."
     },
     "proof": {
       "title": "Wir können Ihre Dateien nicht sehen. Wortwörtlich.",
@@ -208,7 +208,7 @@
   "continuity": {
     "metadata": {
       "title": "Ihre Daten Gehören Ihnen — LegacyShield Kontinuität & Sicherheitsversprechen",
-      "description": "Was passiert, wenn LegacyShield schließt? Ihre Daten bleiben Ihnen. Zero-Knowledge-Verschlüsselung bedeutet, dass wir niemals Ihre Schlüssel besitzen."
+      "description": "Was passiert, wenn LegacyShield schließt? Ihre Daten bleiben Ihnen. Zero-Knowledge-Verschlüsselung bedeutet, dass wir Ihre Dokumente nicht öffnen können."
     },
     "hero": {
       "title": "Ihre Daten Gehören Ihnen. Immer.",
@@ -227,7 +227,7 @@
       },
       "point3": {
         "title": "Ihre Schlüssel, Ihre Dateien",
-        "desc": "Verschlüsselungsschlüssel werden von IHREM Passwort abgeleitet — wir besitzen sie nie. Wenn unsere Server verschwinden, sind Ihre Dateien verschlüsselte Daten — aber Sie können den Schlüssel jederzeit neu ableiten."
+        "desc": "Ihre Dokumente öffnen sich mit Ihrem Passwort oder Ihrer Entsperrphrase, und beides haben wir nicht. Die verschlüsselten Dateien und Schlüssel liegen auf unseren Servern. Laden Sie also vor einer Schließung herunter, was Sie behalten möchten."
       },
       "point4": {
         "title": "Keine Vendor-Lock-in",
@@ -242,8 +242,8 @@
       "title": "Was passiert, wenn Sie gehackt werden?",
       "intro": "Jedes Unternehmen ist ein potenzielles Ziel. Hier ist, was passiert, wenn jemand unsere Server kompromittiert.",
       "point1": {
-        "title": "Zero-Knowledge = Einbruch offenbart nur verschlüsselte Daten",
-        "desc": "Angreifer würden bedeutungslose verschlüsselte Daten finden. Ohne Ihr Passwort können sie nichts entschlüsseln."
+        "title": "Zero-Knowledge: Ihre Dokumente bleiben verschlüsselt",
+        "desc": "Angreifer könnten Kontodaten und Dateinamen sehen, aber nicht den Inhalt Ihrer Dokumente. Dafür brauchen sie Ihr Passwort oder Ihre Entsperrphrase."
       },
       "point2": {
         "title": "Nirgendwo existiert ein Hauptschlüssel",
@@ -255,7 +255,7 @@
       },
       "point4": {
         "title": "Ihr Passwort verlässt niemals Ihr Gerät",
-        "desc": "Wir sehen Ihr Passwort nie. Es bleibt auf Ihrem Gerät und wird verwendet, um Ihren Verschlüsselungsschlüssel lokal abzuleiten."
+        "desc": "Ihr Browser macht daraus einen separaten Anmeldeschlüssel, und nur den erhalten wir. Konten von vor Dezember 2026 wechseln bei der nächsten Anmeldung dazu."
       }
     },
     "privacyLaws": {
@@ -340,11 +340,11 @@
     },
     "zeroKnowledge": {
       "title": "Zero-Knowledge Geht Weiter",
-      "subtitle": "Selbst bei einem Einbruch in unsere Server finden Angreifer nichts als verschlüsseltes Rauschen.",
+      "subtitle": "Selbst bei einem Einbruch in unsere Server bleiben Ihre Dokumente verschlüsselt.",
       "point1": "Wir können Ihre Dateien nicht lesen. Nicht „wollen nicht“ — können nicht.",
       "point2": "Kein amerikanischer Dienst berührt jemals Ihre unverschlüsselten Daten.",
-      "point3": "Ihr Verschlüsselungsschlüssel verlässt niemals Ihren Browser.",
-      "point4": "Selbst ein Servereinbruch liefert nur bedeutungslose verschlüsselte Datenblöcke."
+      "point3": "Ihr Schlüssel verlässt Ihren Browser nur mit Ihrem Passwort verschlüsselt.",
+      "point4": "Wir sehen Kontodaten, Dateinamen und Dateigrößen, aber nicht den Inhalt Ihrer Dateien."
     },
     "honesty": {
       "title": "Worüber Wir Ehrlich Sind",
@@ -361,7 +361,7 @@
       },
       "keyDerivation": {
         "label": "Schlüsselableitung",
-        "value": "Argon2id — Ihr Passwort, Ihr Gerät"
+        "value": "PBKDF2, 600.000 Runden — Ihr Passwort, Ihr Gerät"
       },
       "storage": {
         "label": "Speicherung",

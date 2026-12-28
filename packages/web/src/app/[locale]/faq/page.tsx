@@ -9,15 +9,15 @@ export const metadata: Metadata = {
 const faqs = [
   {
     q: 'What is LegacyShield?',
-    a: 'LegacyShield is a secure, encrypted document vault for your most important files — passports, wills, insurance policies, and more. It uses zero-knowledge encryption, meaning only you can access your documents. Not even we can see them.',
+    a: 'LegacyShield is a secure, encrypted document vault for your most important files — passports, wills, insurance policies, and more. It uses zero-knowledge encryption, meaning only you and the people you give your unlock phrase can open your documents. We can\u2019t.',
   },
   {
     q: 'What does "zero-knowledge encryption" mean?',
-    a: 'Your files are encrypted on your device before they ever leave your browser. The encryption key is derived from your password, which we never store or transmit. This means we literally cannot access your documents — even if compelled by a court order.',
+    a: 'Your files are encrypted on your device before they ever leave your browser. The key to them is protected with your password, which stays in your browser: we only receive a login key made from it. So we can\u2019t open your documents, even if a court orders us to. Accounts from before December 2026 switch to this the next time they sign in.',
   },
   {
     q: 'Can I reset my password if I forget it?',
-    a: 'No — and that\u2019s by design. Your password is the only way to derive the encryption key that protects your files. We don\u2019t have a copy, so we can\u2019t reset it. We strongly recommend using a password manager and setting up emergency access as a safety net.',
+    a: 'No — and that\u2019s by design. Your password is the only way for you to unlock the encryption key that protects your files. We don\u2019t have a copy, so we can\u2019t reset it. We strongly recommend using a password manager and setting up emergency access as a safety net.',
   },
   {
     q: 'What is emergency access?',
@@ -29,7 +29,7 @@ const faqs = [
   },
   {
     q: 'What happens if LegacyShield shuts down?',
-    a: 'Your files are encrypted on your device. Even if our servers go offline, your locally cached encryption keys and any downloaded files remain yours. We\u2019re also exploring data export features so you can always take your documents with you.',
+    a: 'We would give you at least 90 days\u2019 notice to download your documents. Files you have downloaded are yours and open without us. The encrypted files and keys on our servers would be gone.',
   },
   {
     q: 'How is this different from Dropbox or Google Drive?',
@@ -37,7 +37,7 @@ const faqs = [
   },
   {
     q: 'Is LegacyShield free?',
-    a: 'Yes! The free plan includes 3 documents, emergency access, and 1 emergency contact — with full zero-knowledge encryption and EU hosting. Invite friends to earn up to 25 documents free! The Pro plan ($10/month) gives you 100 documents, 5 emergency contacts, and priority support.',
+    a: 'Yes! The free plan includes 10 documents, emergency access, and 1 emergency contact — with full zero-knowledge encryption and EU hosting. Invite friends to earn up to 25 documents free! The Pro plan ($10/month) gives you 100 documents, 5 emergency contacts, and priority support.',
   },
   {
     q: 'What file types can I upload?',
@@ -45,7 +45,7 @@ const faqs = [
   },
   {
     q: 'Who can see my documents?',
-    a: 'Only you — and anyone you explicitly grant emergency access to via your unlock phrase. Our team cannot see your files, file names, or any content. We can only see basic account metadata (email, plan, storage usage).',
+    a: 'Only you — and anyone you explicitly grant emergency access to via your unlock phrase. Our team cannot see what is in your files. We can see account details (such as your email and plan), the names and details of your emergency contacts, and the names, types, sizes, categories, tags and dates of your documents.',
   },
 ]
 

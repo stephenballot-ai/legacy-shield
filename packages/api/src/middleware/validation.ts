@@ -1,32 +1,33 @@
 import { z } from 'zod';
 import { Request, Response, NextFunction } from 'express';
+import { ownerSecretSchema, protectedKeySchema } from '../services/accountKeys';
 
 // ============================================================================
 // ZOD SCHEMAS
 // ============================================================================
 
-const passwordSchema = z
-  .string()
-  .min(8, 'Password must be at least 8 characters')
-  .regex(/[a-z]/, 'Password must contain a lowercase letter')
-  .regex(/[A-Z]/, 'Password must contain an uppercase letter')
-  .regex(/[0-9]/, 'Password must contain a number');
-
-const emailSchema = z.string().email('Invalid email address').toLowerCase();
+export const emailSchema = z.string().email('Invalid email address').toLowerCase();
 
 export const registerSchema = z.object({
   email: emailSchema,
-  password: passwordSchema,
+  keys: protectedKeySchema,
   referralCode: z.string().optional(),
 });
+
+export const preloginSchema = z.object({ email: emailSchema });
 
 export const verifyEmailSchema = z.object({
   token: z.string().min(1, 'Token is required'),
 });
 
-export const loginSchema = z.object({
-  email: emailSchema,
+export const loginSchema = ownerSecretSchema
+  .pick({ loginKey: true, password: true })
+  .extend({ email: emailSchema })
+  .refine((data) => data.loginKey || data.password, { message: 'Password is required' });
+
+export const upgradeSchema = ownerSecretSchema.extend({
   password: z.string().min(1, 'Password is required'),
+  keys: protectedKeySchema,
 });
 
 export const twoFactorSchema = z.object({
@@ -34,16 +35,7 @@ export const twoFactorSchema = z.object({
   tempToken: z.string().min(1, 'Temporary token is required'),
 });
 
-export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: passwordSchema,
-  reencryptedKeys: z.array(z.object({
-    fileId: z.string(),
-    ownerEncryptedKey: z.string(),
-    ownerIV: z.string(),
-  })).optional(),
-  newEmergencyKeyEncrypted: z.string().optional(),
-});
+export const changePasswordSchema = ownerSecretSchema.extend({ keys: protectedKeySchema });
 
 export const recoveryCodeSchema = z.object({
   code: z.string().min(1, 'Recovery code is required'),

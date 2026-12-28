@@ -1,16 +1,22 @@
 import { Router, Request, Response } from 'express';
-import { authenticate, requireOwner } from '../middleware/auth';
-import { verifyPassword, logAudit, invalidateAllUserSessions } from '../services/auth';
+import { authenticate, noStore, requireHumanOwner, requireOwner } from '../middleware/auth';
+import { emailSchema } from '../middleware/validation';
+import { normalizeEmail } from '../lib/emailHygiene';
+import { logAudit, invalidateAllUserSessions } from '../services/auth';
+import { findUserByEmail, ownerSecretSchema, verifyOwner } from '../services/accountKeys';
 import { getSubscriptionStatus } from '../services/stripe';
 import { prisma } from '../lib/prisma';
 import { logger } from '../utils/logger';
 import { DOCUMENT_LIMITS, EMERGENCY_CONTACT_LIMITS } from '@legacy-shield/shared';
 
 const router = Router();
+router.use(noStore);
 
 // GET /users/me
 router.get('/me', authenticate, requireOwner, async (req: Request, res: Response) => {
   try {
+    // For pages loaded before version 2. The current pages use GET /auth/keys.
+    const legacyKeys = req.user!.sessionType === 'OWNER';
     const user = await prisma.user.findUnique({
       where: { id: req.user!.userId },
       select: {
@@ -21,9 +27,9 @@ router.get('/me', authenticate, requireOwner, async (req: Request, res: Response
         twoFactorEnabled: true,
         referralCode: true,
         referralBonus: true,
-        keyDerivationSalt: true,
-        emergencyKeyEncrypted: true,
-        emergencyKeySalt: true,
+        keyDerivationSalt: legacyKeys,
+        emergencyKeyEncrypted: legacyKeys,
+        emergencyKeySalt: legacyKeys,
         createdAt: true,
         lastLoginAt: true,
         foundingMember: true,
@@ -81,15 +87,17 @@ router.get('/referrals', authenticate, requireOwner, async (req: Request, res: R
 });
 
 // PATCH /users/me
-router.patch('/me', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.patch('/me', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
-    const { email } = req.body as { email?: string };
-    if (!email) {
-      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Email is required' } });
+    const parsed = emailSchema.safeParse((req.body as { email?: string }).email);
+    if (!parsed.success) {
+      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address' } });
       return;
     }
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    // Sign-in looks for the normalised form
+    const email = normalizeEmail(parsed.data);
+    const existing = await findUserByEmail(parsed.data);
     if (existing && existing.id !== req.user!.userId) {
       res.status(409).json({ error: { code: 'RESOURCE_ALREADY_EXISTS', message: 'Email already in use' } });
       return;
@@ -117,9 +125,10 @@ router.patch('/me', authenticate, requireOwner, async (req: Request, res: Respon
 });
 
 // DELETE /users/me
-router.delete('/me', authenticate, requireOwner, async (req: Request, res: Response) => {
+router.delete('/me', authenticate, requireHumanOwner, async (req: Request, res: Response) => {
   try {
-    const { password, confirmation } = req.body as { password: string; confirmation: string };
+    const { confirmation } = req.body as { confirmation: string };
+    const secret = ownerSecretSchema.safeParse(req.body);
 
     if (confirmation !== 'DELETE MY ACCOUNT') {
       res.status(400).json({
@@ -134,8 +143,7 @@ router.delete('/me', authenticate, requireOwner, async (req: Request, res: Respo
       return;
     }
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
+    if (!secret.success || !(await verifyOwner(user, secret.data))) {
       res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Incorrect password' } });
       return;
     }

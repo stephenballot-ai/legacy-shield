@@ -8,6 +8,7 @@ import { useFilesStore } from '@/store/filesStore';
 import { DOCUMENT_LIMITS } from '@legacy-shield/shared';
 import { usersApi } from '@/lib/api/users';
 import { emergencyAccessApi } from '@/lib/api/emergencyAccess';
+import { Alert } from '@/components/ui/Alert';
 import { FileText, ShieldAlert, Clock, ArrowRight, Gift, Copy, Check } from 'lucide-react';
 import { formatFileSize, formatDate } from '@/lib/utils';
 import { Link } from '@/i18n/routing';
@@ -25,6 +26,7 @@ export default function DashboardPage() {
   const [docLimit, setDocLimit] = useState<number | null>(null);
   const [referralCode, setReferralCode] = useState<string | null>(null);
   const [emergencyCount, setEmergencyCount] = useState<number | null>(null);
+  const [phraseOutdated, setPhraseOutdated] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -54,7 +56,10 @@ export default function DashboardPage() {
 
     emergencyAccessApi
       .getStatus()
-      .then((s) => setEmergencyCount(s.contactCount))
+      .then((s) => {
+        setEmergencyCount(s.contactCount);
+        setPhraseOutdated(s.version === 1);
+      })
       .catch(() => setEmergencyCount(null));
   }, []);
 
@@ -116,6 +121,16 @@ export default function DashboardPage() {
           {files.length === 0 ? 'Begin custody — upload first document' : 'Upload document'}
         </Button>
       </header>
+
+      {phraseOutdated && (
+        <Alert variant="warning">
+          Please set your emergency unlock phrase again, so that our server never receives it. You can use the
+          same phrase.{' '}
+          <Link href="/emergency-access" className="font-medium underline">
+            Go to emergency access
+          </Link>
+        </Alert>
+      )}
 
       <div className="grid grid-cols-1 gap-[var(--s-6)] sm:grid-cols-3">
         {stats.map(({ label, value, icon: Icon }) => (

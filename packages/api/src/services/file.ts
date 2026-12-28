@@ -50,7 +50,6 @@ interface UpdateFileParams {
   isFavorite?: boolean;
   isEmergencyPriority?: boolean;
   expiresAt?: Date | null;
-  emergencyEncryptedKey?: string;
 }
 
 // ============================================================================
@@ -62,6 +61,34 @@ export async function getFileStats(userId: string): Promise<{ count: number }> {
     where: { userId, deletedAt: null },
   });
   return { count };
+}
+
+// ============================================================================
+// FILE KEYS
+// ============================================================================
+
+export async function listFileKeys(userId: string) {
+  return prisma.file.findMany({
+    where: { userId, deletedAt: null },
+    select: { id: true, filename: true, ownerEncryptedKey: true, ownerIV: true },
+  });
+}
+
+/**
+ * A tab that unlocked before emergency access changed would upload documents that
+ * contacts can't open. A page from before version 2 might even have the wrong
+ * master key. Refuse both.
+ */
+export async function checkEmergencyKeyRef(
+  userId: string,
+  ref: string | null | undefined
+): Promise<'PAGE_OUT_OF_DATE' | 'KEYS_CHANGED' | null> {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { authVersion: true, emergencyKeyEncrypted: true },
+  });
+  if (ref === undefined) return user.authVersion === 2 ? 'PAGE_OUT_OF_DATE' : null;
+  return ref === user.emergencyKeyEncrypted ? null : 'KEYS_CHANGED';
 }
 
 // ============================================================================
