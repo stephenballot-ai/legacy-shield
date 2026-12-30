@@ -1,5 +1,5 @@
 {
-  "nextIndex": 128,
+  "nextIndex": 129,
   "topics": [
     {
       "slug": "why-you-need-a-digital-executor",
@@ -1388,6 +1388,171 @@
         "expat estate checklist Europe"
       ],
       "brief": "A practical, printable checklist for expats with assets in multiple countries — covering wills, power of attorney, digital assets, tax elections, and beneficiary designations. Built for European expat life."
+    },
+    {
+      "slug": "unmarried-partners-inheritance-rights-digital-europe",
+      "keywords": [
+        "unmarried partner inheritance Europe",
+        "cohabiting couple inheritance rights",
+        "partner access accounts after death",
+        "cohabitation agreement digital assets",
+        "samenlevingscontract erfenis"
+      ],
+      "brief": "Couples who live together without marrying often assume they inherit from each other. How five European countries treat unmarried partners, and which documents and account details each of you should put in place."
+    },
+    {
+      "slug": "living-alone-emergency-digital-plan",
+      "keywords": [
+        "living alone emergency plan",
+        "single person estate planning",
+        "emergency contact living alone",
+        "digital plan no next of kin",
+        "solo expat emergency"
+      ],
+      "brief": "If you live alone, nobody notices the unpaid bill or knows your phone code. How to choose a person, what to leave them and how to make sure somebody checks in."
+    },
+    {
+      "slug": "aging-parents-abroad-digital-paperwork",
+      "keywords": [
+        "aging parents abroad paperwork",
+        "help elderly parents online accounts",
+        "parents digital legacy conversation",
+        "long distance caregiver documents",
+        "expat elderly parents Europe"
+      ],
+      "brief": "Your parents live in another country and their paperwork has moved online. How to start the conversation, which official authorisations to arrange together and what to write down on your next visit."
+    },
+    {
+      "slug": "safe-deposit-box-vs-digital-vault",
+      "keywords": [
+        "safe deposit box after death",
+        "digital vault vs safe deposit box",
+        "where to store will",
+        "bank safe inheritance access",
+        "document storage estate planning"
+      ],
+      "brief": "A bank safe feels secure until your family needs what is inside it. What happens to a safe deposit box when the holder dies, which papers must stay on paper and what belongs in an encrypted vault."
+    },
+    {
+      "slug": "moving-country-update-will-checklist",
+      "keywords": [
+        "moving abroad update will",
+        "expat relocation estate planning",
+        "change of residence inheritance law",
+        "will valid in new country",
+        "moving checklist documents Europe"
+      ],
+      "brief": "A move to another country can change which law applies to your estate. What to check in the first months after moving: your will, your powers of attorney, your beneficiaries and your list of accounts."
+    },
+    {
+      "slug": "phone-number-esim-after-death",
+      "keywords": [
+        "phone number after death",
+        "esim deceased family member",
+        "cancel mobile contract after death",
+        "sms codes deceased account",
+        "keep phone number after death"
+      ],
+      "brief": "Families often cancel the phone contract first and lose every login code with it. Why the number should stay active for a while, how contracts end after a death and what an eSIM changes."
+    },
+    {
+      "slug": "loyalty-points-air-miles-after-death",
+      "keywords": [
+        "air miles after death",
+        "loyalty points inheritance",
+        "frequent flyer miles deceased",
+        "transfer points after death",
+        "hotel points estate"
+      ],
+      "brief": "Air miles and hotel points can be worth real money, and every programme has its own rules after a death. How to read the terms, what to ask customer service and how to record your balances."
+    },
+    {
+      "slug": "online-brokerage-etf-account-inheritance-europe",
+      "keywords": [
+        "online broker account after death",
+        "inherit ETF portfolio Europe",
+        "neobroker deceased customer",
+        "securities account inheritance",
+        "investment app death"
+      ],
+      "brief": "App-based brokers send no paper statements, so heirs may never learn that an account exists. What European brokers ask for after a death and how to leave a trail for your family."
+    },
+    {
+      "slug": "dna-test-genealogy-data-after-death",
+      "keywords": [
+        "DNA test data after death",
+        "genealogy account inheritance",
+        "genetic data privacy family",
+        "delete DNA data deceased",
+        "family tree account legacy"
+      ],
+      "brief": "A DNA test says something about your relatives too. Who can manage or delete the data after you die, what the big services allow and how to write down your wishes."
+    },
+    {
+      "slug": "repatriation-funeral-wishes-expat-documents",
+      "keywords": [
+        "repatriation after death expat",
+        "funeral wishes abroad",
+        "expat death abroad documents",
+        "burial or cremation home country",
+        "funeral insurance expat Europe"
+      ],
+      "brief": "Would you want to be buried where you live or where you were born? The documents, insurance and contacts your family needs to follow your wishes across a border."
+    },
+    {
+      "slug": "blended-family-digital-legacy-planning",
+      "keywords": [
+        "blended family estate planning",
+        "stepchildren inheritance Europe",
+        "second marriage will",
+        "blended family digital assets",
+        "patchwork family inheritance"
+      ],
+      "brief": "Stepchildren, ex-partners and shared photo libraries make an estate harder to settle. How inheritance law treats blended families in several European countries and how to decide who gets access to what."
+    },
+    {
+      "slug": "split-master-password-shamir-secret-sharing",
+      "keywords": [
+        "Shamir secret sharing family",
+        "split master password",
+        "password recovery family members",
+        "secret sharing inheritance",
+        "divide password between heirs"
+      ],
+      "brief": "Splitting a master password between several people means no single person can use it alone. How secret sharing works in plain language, where it goes wrong and when a simpler plan is better."
+    },
+    {
+      "slug": "post-quantum-encryption-personal-documents",
+      "keywords": [
+        "post-quantum encryption documents",
+        "quantum computer AES-256",
+        "long-term document encryption",
+        "harvest now decrypt later",
+        "future-proof encrypted storage"
+      ],
+      "brief": "Your will and passport scans may need to stay private for decades. What quantum computers could mean for encrypted files, which parts of today's encryption are affected and what you can sensibly do now."
+    },
+    {
+      "slug": "encrypted-usb-drive-estate-documents",
+      "keywords": [
+        "encrypted USB drive documents",
+        "store will on USB stick",
+        "offline backup estate documents",
+        "USB drive lifespan",
+        "encrypted drive heirs access"
+      ],
+      "brief": "A USB stick in a drawer is a popular place for important files. How long they last, how to encrypt one so your heirs can still open it and why it should never be the only copy."
+    },
+    {
+      "slug": "holiday-home-abroad-digital-paperwork-heirs",
+      "keywords": [
+        "holiday home abroad inheritance",
+        "second home Spain France heirs",
+        "foreign property documents estate",
+        "holiday home utilities after death",
+        "property abroad succession checklist"
+      ],
+      "brief": "Heirs to a holiday home abroad also inherit local taxes, utility contracts and a pile of online accounts. Which papers to collect now, country by country, so the house doesn't become a burden."
     }
   ]
 }
